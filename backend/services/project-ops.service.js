@@ -20,6 +20,16 @@ function checkDir(dir) {
 }
 
 /**
+ * Shell helpers for repos that keep npm websites in apps/* and Python services in services/*, with no package.json
+ * at the root, in frontend/ or in backend/. IS_MONO is 1 for them. Only these repos record what was deployed:
+ * their server folder is also used to commit from, so its HEAD does not say what is running.
+ */
+const MONO = `IS_MONO=0
+if [ ! -f package.json ] && [ ! -f pnpm-workspace.yaml ] && [ ! -f pnpm-lock.yaml ] && [ ! -f frontend/package.json ] && [ ! -f backend/package.json ] && ls apps/*/package.json >/dev/null 2>&1; then IS_MONO=1; fi
+DEPLOYED=.git/autodeploy-deployed; FAILED=.git/autodeploy-failed
+`
+
+/**
  * Pull the latest code, install/build, reload PM2.  onLog(text, isError)
  */
 export async function updateProject(host, { projectPath, appName, branch, gitRepoUrl = '', githubToken = '', onlyIfChanged = false }, onLog = () => {}) {
@@ -56,8 +66,15 @@ else
   G fetch origin ${q(branch)}
 fi
 # Periodic syncs stop here when nothing new was pushed, so idle projects are not rebuilt and restarted every interval
-if [ ${onlyIfChanged ? 1 : 0} = 1 ] && [ "$(G rev-parse HEAD)" = "$(G rev-parse FETCH_HEAD)" ]; then
-  G log -1 --format='Already at %h — %s, nothing to deploy.'
+${MONO}NEW=$(G rev-parse FETCH_HEAD)
+if [ $IS_MONO = 1 ] && [ -f $DEPLOYED ]; then CURRENT=$(cat $DEPLOYED); else CURRENT=$(G rev-parse HEAD); fi
+# A commit that failed is not rebuilt every few minutes: it stays failed until a new push or a manual update
+if [ ${onlyIfChanged ? 1 : 0} = 1 ] && [ $IS_MONO = 1 ] && [ "$(cat $FAILED 2>/dev/null)" = "$NEW" ]; then
+  echo "The last deploy of $(echo $NEW | cut -c1-7) failed. Push a fix, or update the project by hand to try again." >&2
+  exit 1
+fi
+if [ ${onlyIfChanged ? 1 : 0} = 1 ] && [ "$CURRENT" = "$NEW" ]; then
+  G log -1 FETCH_HEAD --format='Already at %h — %s, nothing to deploy.'
   echo __AUTODEPLOY_UNCHANGED__
   exit 0
 fi
@@ -77,6 +94,11 @@ G checkout -f -B ${q(branch)} FETCH_HEAD
 G reset --hard FETCH_HEAD
 for f in .env .env.local .env.production; do [ -f "$KEEP/$f" ] && cp -p "$KEEP/$f" "$f" && echo "Kept the server's $f"; done
 rm -rf "$KEEP"
+${MONO}if [ $IS_MONO = 1 ]; then
+  # Counts as failed until the last step. Without a record of what runs, note the old commit so a retry is not skipped
+  [ -f $DEPLOYED ] || echo "$CURRENT" > $DEPLOYED
+  echo "$NEW" > $FAILED
+fi
 G log -1 --format='Now at %h — %s'`)
     if (pulled.includes('__AUTODEPLOY_UNCHANGED__')) return { message: `${app} is already up to date.`, unchanged: true }
   }
@@ -102,6 +124,25 @@ for d in . backend server api services/*; do
   if [ -f "$d/requirements.txt" ]; then (cd "$d" && venv/bin/pip install -r requirements.txt); fi
   if [ -f "$d/alembic.ini" ]; then (cd "$d" && ${loadEnv}; venv/bin/alembic upgrade head) || echo "Migrations reported an error (see above)"; fi
 done
+${MONO}if [ $IS_MONO = 1 ]; then
+  for d in apps/*/; do
+    [ -f "$d/package.json" ] || continue
+    echo "--- $d"
+    (cd "$d"; npm_install; if has_build; then NODE_ENV=production npm run build; fi)
+  done
+  # Services with a .venv (made by uv or python -m venv). An error stops here, before anything is restarted
+  for d in services/*/; do
+    [ -x "$d/.venv/bin/python" ] || continue
+    echo "--- $d"
+    (cd "$d"
+      if [ -f requirements.txt ]; then
+        # uv leaves pip out of the folders it makes
+        .venv/bin/python -m pip --version >/dev/null 2>&1 || .venv/bin/python -m ensurepip
+        .venv/bin/python -m pip install -q --disable-pip-version-check -r requirements.txt
+      fi
+      if [ -f alembic.ini ]; then ${loadEnv}; .venv/bin/alembic upgrade head; fi)
+  done
+fi
 # Apps migrated from Supabase: the new build points at the app's own Supabase services again
 ${rewriteBuildScript(app, dir)}
 # Install/build ran as root: hand new files back to the folder's owner (site users on CloudPanel etc.)
@@ -114,6 +155,14 @@ else
   APPS=$(pm2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const a=JSON.parse(s.slice(s.indexOf("[")));console.log(a.filter(p=>(p.pm2_env.pm_cwd||"").startsWith(process.argv[1])).map(p=>p.name).join(" "))}catch(e){}})' ${q(dir)} 2>/dev/null)
   if [ -n "$APPS" ]; then for a in $APPS; do pm2 reload "$a" --update-env || pm2 restart "$a" --update-env; done; pm2 save >/dev/null
   else echo "No PM2 process runs from this project (static or PHP site) — nothing to reload."; fi
+fi
+${MONO}if [ $IS_MONO = 1 ]; then
+  # The project's other processes (services/*) run the new code too. They keep their own environment
+  OTHERS=$(pm2 jlist 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s.slice(s.indexOf("[")));const [dir,app]=process.argv.slice(1);console.log(a.filter(p=>p.name!==app&&(p.pm2_env.pm_cwd||"").startsWith(dir+"/")).map(p=>p.name).join(" "))})' ${q(dir)} ${q(app)})
+  for a in $OTHERS; do pm2 restart "$a"; done
+  if [ -n "$OTHERS" ]; then pm2 save >/dev/null; fi
+  ${GIT_AS_OWNER}
+  G rev-parse HEAD > $DEPLOYED; rm -f $FAILED
 fi
 nginx -t >/dev/null 2>&1 && systemctl reload nginx 2>/dev/null || true
 echo "Update complete."`)
