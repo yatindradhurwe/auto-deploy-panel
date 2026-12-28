@@ -126,6 +126,43 @@ await test('removeStackScript and rewriteBuildScript quote their paths and ignor
   assert.ok(stack.rewriteBuildScript('my-app', "/var/www/it's").includes("'/var/www/it'\\''s'"))
 })
 
+await test('deleteSupabaseStack: needs the name typed, backs up before removing anything, keeps the database unless asked', async () => {
+  const { deleteSupabaseStack } = await import('../services/supabase-management.service.js')
+  const fakeHost = ({ dumpFails = false } = {}) => {
+    const calls = []
+    return {
+      id: 'fake', calls,
+      exists: async () => true,
+      readFile: async () => JSON.stringify({ db: { name: 'my_app', user: 'my_app' } }),
+      exec: async (cmd, opts = {}) => {
+        const text = `${cmd}\n${opts.input || ''}`
+        calls.push(text)
+        if (text.includes('pg_dump')) return dumpFails ? { code: 1, stdout: '', stderr: 'disk full' } : { code: 0, stdout: '', stderr: '' }
+        return { code: 0, stdout: text.includes('FROM pg_database') ? '1\n' : '', stderr: '' }
+      }
+    }
+  }
+  const at = (h, re) => h.calls.findIndex(c => re.test(c))
+
+  let h = fakeHost()
+  await rejects(() => deleteSupabaseStack(h, 'my-app', { confirm: 'other', dropDb: true }), /Type the stack name/)
+  assert.strictEqual(h.calls.length, 0)
+
+  h = fakeHost()
+  const kept = await deleteSupabaseStack(h, 'my-app', { confirm: 'my-app' })
+  assert.ok(at(h, /pm2 delete/) >= 0 && at(h, /DROP DATABASE/) < 0)
+  assert.match(kept.message, /my_app was kept/)
+
+  h = fakeHost()
+  const gone = await deleteSupabaseStack(h, 'my-app', { confirm: 'my-app', dropDb: true })
+  assert.ok(at(h, /pg_dump/) >= 0 && at(h, /pg_dump/) < at(h, /pm2 delete/) && at(h, /pm2 delete/) < at(h, /DROP DATABASE/))
+  assert.match(gone.message, /before-delete\.sql\.gz/)
+
+  h = fakeHost({ dumpFails: true })
+  await rejects(() => deleteSupabaseStack(h, 'my-app', { confirm: 'my-app', dropDb: true }), /disk full/)
+  assert.ok(at(h, /pm2 delete|DROP DATABASE/) < 0)
+})
+
 // ------------------------------------------------------------------ build rewrite (runs the real script)
 await test('rewrite-build.mjs rewrites built files only, swaps keys of the old project, drops stale .gz', () => {
   const dir = fs.mkdtempSync(path.join(TEST_DIR, 'proj-'))

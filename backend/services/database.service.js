@@ -990,27 +990,42 @@ async function mysqlAdminSql(host, cmd, sql, secrets = []) {
 
 const sqlHosts = (out) => out.split('\n').map(h => h.trim()).filter(h => /^[A-Za-z0-9.%_:-]+$/.test(h))
 
-/** Shell command that writes a plain SQL dump of the database to stdout. */
-function dumpCommand(entry) {
+/** Shell command that writes a plain SQL dump of the database (or only its structure) to stdout. */
+function dumpCommand(entry, { schemaOnly = false, pgDump = 'pg_dump' } = {}) {
   if (entry.engine === 'mysql') {
-    return `${mysqlShell(entry, 'mysqldump')} $(mysqldump --no-defaults --help 2>/dev/null | grep -q set-gtid-purged && echo --set-gtid-purged=OFF) --single-transaction --quick --routines --triggers --no-tablespaces ${q(entry.database)}`
+    return `${mysqlShell(entry, 'mysqldump')} $(mysqldump --no-defaults --help 2>/dev/null | grep -q set-gtid-purged && echo --set-gtid-purged=OFF) --single-transaction --quick --routines --triggers --no-tablespaces ${schemaOnly ? '--no-data ' : ''}${q(entry.database)}`
   }
   if (entry.engine === 'postgresql') {
-    if (entry.peer) return `runuser -u postgres -- pg_dump --no-owner --no-privileges -d ${q(entry.database)}`
-    return `PGPASSWORD=${q(entry.password || '')} pg_dump --no-owner --no-privileges -h ${q(entry.host)} -p ${q(entry.port)} -U ${q(entry.user)} -d ${q(entry.database)}`
+    const flags = `--no-owner --no-privileges${schemaOnly ? ' --schema-only' : ''}`
+    if (entry.peer) return `runuser -u postgres -- ${q(pgDump)} ${flags} -d ${q(entry.database)}`
+    return `PGPASSWORD=${q(entry.password || '')} ${q(pgDump)} ${flags} -h ${q(entry.host)} -p ${q(entry.port)} -U ${q(entry.user)} -d ${q(entry.database)}`
   }
-  if (entry.engine === 'sqlite') return `sqlite3 ${q(entry.file)} .dump`
+  if (entry.engine === 'sqlite') return `sqlite3 ${q(entry.file)} ${schemaOnly ? "'.schema --nosys'" : '.dump'}`
   throw httpErr(400, `Export is not supported for ${entry.engine} yet.`)
 }
 
 const scrubbed = (entry, text) => [entry.password, entry.appPassword].filter(Boolean).reduce((t, sec) => t.split(sec).join('***'), String(text || ''))
 
-async function dumpTo(host, entry, remote) {
-  const r = await host.exec(`set -o pipefail; umask 077; ${dumpCommand(entry)} | gzip > ${q(remote)}`, { timeout: 30 * 60 * 1000 })
+async function dumpTo(host, entry, remote, options) {
+  const r = await host.exec(`set -o pipefail; umask 077; ${dumpCommand(entry, options)} | gzip > ${q(remote)}`, { timeout: 30 * 60 * 1000 })
   if (r.code !== 0) {
     await host.exec(`rm -f ${q(remote)}`).catch(() => {})
     throw httpErr(500, `Export failed: ${scrubbed(entry, r.stderr || r.stdout).trim().split('\n').slice(-4).join('\n')}`)
   }
+}
+
+/**
+ * Writes a gzipped backup of a local PostgreSQL database to /var/backups/autodeploy-db before it is
+ * dropped. Returns its path, or null when the database does not exist; throws when the dump fails.
+ */
+export async function backupBeforeDrop(host, database) {
+  const found = await psql({ _exec: host, peer: true, database: 'postgres' }, `SELECT 1 FROM pg_database WHERE datname = ${pgLit(database)}`)
+  if (found.trim() !== '1') return null
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)
+  const backup = `${BACKUP_DIR}/${String(database).replace(/[^\w.-]/g, '_')}-${stamp}-before-delete.sql.gz`
+  await host.exec(`mkdir -p ${BACKUP_DIR} && chmod 700 ${BACKUP_DIR}`)
+  await dumpTo(host, { engine: 'postgresql', peer: true, database }, backup)
+  return backup
 }
 
 /** Ids of the projects a connection belongs to, for access checks. */
@@ -1018,16 +1033,43 @@ export async function connectionProjectPaths(host, connectionId) {
   return (await getEntry(host, connectionId)).projects.map(p => p.path)
 }
 
+/** Writes a gzipped mongodump archive of a MongoDB database. */
+async function mongoDumpTo(host, entry, remote) {
+  if (!(await host.exec('command -v mongodump >/dev/null && echo ok')).stdout.includes('ok')) {
+    throw httpErr(400, 'Exporting a MongoDB database needs mongodump on the server (install mongodb-database-tools).')
+  }
+  const r = await host.exec(`umask 077; mongodump ${q(`--uri=${mongoUri(entry)}`)} --gzip --quiet --archive=${q(remote)}`, { timeout: 30 * 60 * 1000 })
+  if (r.code !== 0) {
+    await host.exec(`rm -f ${q(remote)}`).catch(() => {})
+    throw httpErr(500, `Export failed: ${scrubbed(entry, r.stderr || r.stdout).split(entry.uri || '\0').join('***').trim().split('\n').slice(-4).join('\n')}`)
+  }
+}
+
 /**
- * Dumps the database to a gzipped .sql file and returns a local path to send to the browser.
- * The caller removes `cleanup` paths after sending.
+ * Dumps the database to a gzipped .sql file (a mongodump archive for MongoDB) and returns a local
+ * path to send to the browser. `schemaOnly` leaves out the rows: tables, views, indexes, routines
+ * and triggers only. The caller removes `cleanup` paths after sending.
  */
-export async function exportDatabase(host, connectionId) {
+export async function exportDatabase(host, connectionId, { schemaOnly = false } = {}) {
   const entry = await getEntry(host, connectionId)
-  const remote = `/tmp/autodeploy-export-${rand()}.sql.gz`
-  await dumpTo(host, entry, remote)
+  const mongo = entry.engine === 'mongodb'
+  if (mongo && schemaOnly) throw httpErr(400, 'MongoDB has no fixed schema, so it can only be exported with data.')
+  const ext = mongo ? '.archive.gz' : '.sql.gz'
+  const remote = `/tmp/autodeploy-export-${rand()}${ext}`
+  if (mongo) {
+    await mongoDumpTo(host, entry, remote)
+  } else {
+    let pgDump
+    if (entry.engine === 'postgresql' && !entry.peer && !isLocalHost(entry.host)) {
+      // Hosted PostgreSQL (e.g. Supabase) is often newer than the server's default pg_dump
+      const major = await probePg(host, entry)
+      pgDump = await pgDumpFor(host, major)
+      if (!pgDump) throw httpErr(400, `This database runs PostgreSQL ${major}, newer than this server's pg_dump. Install a matching client first: apt-get install -y postgresql-client-${major} (from the PostgreSQL apt repository, apt.postgresql.org).`)
+    }
+    await dumpTo(host, entry, remote, { schemaOnly, pgDump })
+  }
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
-  const fileName = `${String(entry.database).replace(/[^\w.-]/g, '_')}-${stamp}.sql.gz`
+  const fileName = `${String(entry.database).replace(/[^\w.-]/g, '_')}${schemaOnly ? '-schema' : ''}-${stamp}${ext}`
   if (host.isLocal) return { localPath: remote, fileName, cleanup: async () => fs.promises.rm(remote, { force: true }) }
   const localPath = path.join(os.tmpdir(), path.basename(remote))
   try { await host.fetchFile(remote, localPath) } finally { await host.exec(`rm -f ${q(remote)}`).catch(() => {}) }

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react'
 import {
   Layers, Search, Grid, List, ExternalLink, Globe, Play, Sparkles, Code,
   Server, RefreshCw, CheckCircle2, ChevronDown, Bell, User, FolderGit2,
-  Trash2, ShieldCheck, DownloadCloud, Activity, Zap, HardDrive, ShoppingBag, Users, LogOut, Plug, Database, X
+  Trash2, Download, ShieldCheck, DownloadCloud, Activity, Zap, HardDrive, ShoppingBag, Users, LogOut, Plug, Database, X
 } from 'lucide-react'
 import { useAuth } from '../store/AuthContext'
 import DeleteProjectModal from './DeleteProjectModal'
@@ -12,6 +12,7 @@ import { useProjects, canShareProject, canManageProject, ACCESS_LABELS } from '.
 import ThemeToggle from './ThemeToggle'
 import SupabaseProjectsPanel from './SupabaseProjectsPanel'
 import SelfHostDatabaseModal from './SelfHostDatabaseModal'
+import ExportDatabaseModal from './ExportDatabaseModal'
 
 const STATUS_STYLE = {
   active: { label: 'Live', thumb: 'Running', pill: 'bg-emerald-950 text-emerald-300 border-emerald-800', dot: 'bg-emerald-400 animate-pulse' },
@@ -83,6 +84,7 @@ export default function AllProjectsHub({
   const [projectToShare, setProjectToShare] = useState(null)
   const [projectForMcp, setProjectForMcp] = useState(null)
   const [projectForSelfHostDb, setProjectForSelfHostDb] = useState(null)
+  const [projectToExport, setProjectToExport] = useState(null)
   const [dbFilter, setDbFilter] = useState('all') // 'all' | 'self-hosted' | 'cloud' | 'none'
 
   const selfHostedProjectsCount = projects.filter(p => p.dbInfo?.isSelfHosted).length
@@ -646,6 +648,16 @@ export default function AllProjectsHub({
 
                     {canShareProject(proj) && (
                       <button
+                        onClick={() => setProjectToExport(proj)}
+                        title="Export this project's database, with or without data"
+                        className="p-2 bg-cyan-950/80 hover:bg-cyan-900/90 text-cyan-300 border border-cyan-800 rounded-xl text-xs transition cursor-pointer"
+                      >
+                        <Download className="w-4 h-4 text-cyan-300" />
+                      </button>
+                    )}
+
+                    {canShareProject(proj) && (
+                      <button
                         onClick={() => setProjectToShare(proj)}
                         title="Share this project with a team member"
                         className="p-2 bg-purple-950/80 hover:bg-purple-900/90 text-purple-300 border border-purple-800 rounded-xl text-xs transition cursor-pointer"
@@ -682,6 +694,7 @@ export default function AllProjectsHub({
         onSuccess={() => fetchProjects()}
       />
 
+      {projectToExport && <ExportDatabaseModal project={projectToExport} onClose={() => setProjectToExport(null)} />}
       <ShareProjectModal project={projectToShare} onClose={() => setProjectToShare(null)} />
       <McpAccessModal project={projectForMcp} onClose={() => setProjectForMcp(null)} />
 

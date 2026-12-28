@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../store/AuthContext'
 import { useServers } from '../store/ServersContext'
+import ExportDatabaseModal from './ExportDatabaseModal'
 
 const ENGINES = {
   postgresql: { label: 'PostgreSQL', icon: '🐘', badge: 'bg-blue-500/10 text-blue-300 border-blue-500/30', sample: 'SELECT * FROM {table} LIMIT 20;' },
@@ -77,7 +78,7 @@ export default function DatabaseManager({ project }) {
   const [newTableCols, setNewTableCols] = useState([{ name: 'id', type: 'INTEGER', primary: true, nullable: false }])
 
   // Export / import / credentials
-  const [exporting, setExporting] = useState(false)
+  const [showExport, setShowExport] = useState(false)
   const [showImport, setShowImport] = useState(false)
   const [importFile, setImportFile] = useState(null)
   const [importState, setImportState] = useState(null) // { phase: 'uploading'|'importing'|'done', progress, message, backup }
@@ -333,34 +334,6 @@ export default function DatabaseManager({ project }) {
   }
 
   const authHeaders = () => ({ 'Authorization': `Bearer ${getToken()}`, 'X-Server-Id': activeServer?.id || '' })
-
-  const handleExportDatabase = async () => {
-    setExporting(true)
-    setError(null)
-    try {
-      const res = await fetch('/api/studio/databases/export', {
-        method: 'POST',
-        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ serverId: activeServer?.id, connectionId: selectedConn.id })
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || `Export failed (${res.status})`)
-      }
-      const name = (res.headers.get('Content-Disposition') || '').match(/filename="?([^";]+)"?/)?.[1] || `${selectedConn.database}.sql.gz`
-      const url = URL.createObjectURL(await res.blob())
-      const a = document.createElement('a')
-      a.href = url
-      a.download = name
-      a.click()
-      URL.revokeObjectURL(url)
-      flash(`Exported ${selectedConn.database}`)
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setExporting(false)
-    }
-  }
 
   /** Chunked upload (resumes after network hiccups), then runs the import on the server. */
   const handleImport = async () => {
@@ -778,8 +751,8 @@ export default function DatabaseManager({ project }) {
                 </div>
                 {['mysql', 'postgresql', 'sqlite'].includes(selectedConn.engine) && (
                   <div className="ml-auto flex items-center gap-1.5 text-xs font-semibold">
-                    <button onClick={handleExportDatabase} disabled={exporting} title="Download a full .sql.gz dump" className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200 flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
-                      {exporting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} Export
+                    <button onClick={() => setShowExport(true)} title="Download a .sql.gz dump, with or without data" className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200 flex items-center gap-1.5 cursor-pointer">
+                      <Download className="w-3.5 h-3.5" /> Export
                     </button>
                     <button onClick={openImport} title="Import a .sql / .sql.gz / .dump file" className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200 flex items-center gap-1.5 cursor-pointer">
                       <Upload className="w-3.5 h-3.5" /> Import
@@ -1463,6 +1436,7 @@ export default function DatabaseManager({ project }) {
           </form>
         </div>
       )}
+      {showExport && selectedConn && <ExportDatabaseModal database={selectedConn} onClose={() => setShowExport(false)} />}
     </div>
   )
 }

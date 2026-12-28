@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../store/AuthContext'
 import { useServers } from '../store/ServersContext'
+import ExportDatabaseModal from './ExportDatabaseModal'
 
 const ENGINES = {
   postgresql: { label: 'PostgreSQL', icon: '🐘', badge: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' },
@@ -58,6 +59,12 @@ CREATE TABLE IF NOT EXISTS public.documents (
   }
 ]
 
+// The name to type before deleting; the server checks the same one
+const deleteNameOf = (t) => (t.isSupabaseStack ? t.appName : String(t.database))
+// The panel can only drop databases it administers, not PostgreSQL on another server
+const canDeleteDb = (db) => !(db.engine === 'postgresql' && db.external)
+const SYSTEM_DB_USERS = ['root', 'postgres', 'admin', 'mysql', 'debian-sys-maint']
+
 // A Supabase stack is browsed through its PostgreSQL database; other rows are databases already
 const connectionIdOf = (proj) => (proj?.isSupabaseStack ? proj.connectionId : proj?.id) || null
 const cellText = (val) => (val === null || val === undefined ? 'NULL' : typeof val === 'object' ? JSON.stringify(val) : String(val))
@@ -85,6 +92,13 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
   const [showNewDbModal, setShowNewDbModal] = useState(false)
   const [newDbForm, setNewDbForm] = useState({ engine: 'postgresql', name: '', user: '', password: '' })
   const [creatingDb, setCreatingDb] = useState(false)
+
+  const [deleteTarget, setDeleteTarget] = useState(null) // the stack or database row being deleted
+  const [deleteForm, setDeleteForm] = useState({ confirm: '', dropDatabase: false, dropUser: false })
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const [showExport, setShowExport] = useState(false)
 
   // SQL Console
   const [sqlQuery, setSqlQuery] = useState('SELECT * FROM information_schema.tables WHERE table_schema = \'public\';')
@@ -344,20 +358,32 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
     }
   }
 
-  // Delete Stack
-  const handleDeleteStack = async () => {
-    const confirmName = prompt(`Type "${selectedProject.appName}" to confirm deleting this Supabase stack:`)
-    if (confirmName !== selectedProject.appName) return
-    const dropDb = window.confirm('Do you also want to permanently drop the PostgreSQL database and all data?')
+  // Delete a stack or a database: both go through the same confirmation dialog
+  const stackOfDatabase = (db) => (data.supabaseStacks || []).find(st => st.connectionId && st.connectionId === db.id) || null
+
+  const openDelete = (target) => {
+    setDeleteForm({ confirm: '', dropDatabase: false, dropUser: false })
+    setDeleteError(null)
+    setDeleteTarget(target)
+  }
+
+  const handleDelete = async (e) => {
+    e.preventDefault()
+    setDeleting(true)
+    setDeleteError(null)
     try {
-      await apiCall('/api/studio/supabase/projects/delete', {
-        appName: selectedProject.appName,
-        dropDatabase: dropDb
-      })
+      const res = deleteTarget.isSupabaseStack
+        ? await apiCall('/api/studio/supabase/projects/delete', { appName: deleteTarget.appName, confirm: deleteForm.confirm, dropDatabase: deleteForm.dropDatabase })
+        : await apiCall('/api/studio/databases/delete', { connectionId: deleteTarget.id, confirm: deleteForm.confirm, dropUser: deleteForm.dropUser })
+      setDeleteTarget(null)
       setSelectedProject(null)
+      setProjectDetails(null)
+      setNotice(res.message || 'Deleted.')
       fetchProjects(true)
     } catch (err) {
-      alert('Delete failed: ' + err.message)
+      setDeleteError(err.message)
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -432,6 +458,13 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
         </div>
       </div>
 
+      {notice && (
+        <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-300 font-mono text-xs flex items-start justify-between gap-3">
+          <span className="break-all">{notice}</span>
+          <button onClick={() => setNotice(null)} className="text-slate-400 hover:text-white cursor-pointer shrink-0" title="Dismiss">✕</button>
+        </div>
+      )}
+
       {/* If a project is currently opened in Manageable Studio View */}
       {selectedProject ? (
         <div className="space-y-6">
@@ -475,11 +508,11 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
                 </button>
               )}
 
-              {selectedProject.isSupabaseStack && (
+              {(selectedProject.isSupabaseStack || (canDeleteDb(selectedProject) && !stackOfDatabase(selectedProject))) && (
                 <button
-                  onClick={handleDeleteStack}
+                  onClick={() => openDelete(selectedProject)}
                   className="p-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-xl transition cursor-pointer"
-                  title="Delete Stack"
+                  title={selectedProject.isSupabaseStack ? 'Delete Stack' : 'Delete Database'}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -1059,34 +1092,34 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                   <span>1-Click Database Dump & Backup</span>
                 </h4>
                 <p className="text-xs text-slate-400 font-mono">
-                  Export complete database schema, data, and users to a compressed .sql.gz file.
+                  Download the database as a compressed file, with its data or as schema only.
                 </p>
                 <button
-                  onClick={() => {
-                    const connId = selectedProject?.id || `pg-${selectedProject.appName}`
-                    alert(`Backup started for ${connId}. It will be downloaded automatically.`)
-                  }}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 rounded-xl font-mono text-xs font-bold transition flex items-center space-x-2 cursor-pointer"
+                  onClick={() => setShowExport(true)}
+                  disabled={!connectionIdOf(selectedProject) || selectedProject.engine === 'redis'}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 rounded-xl font-mono text-xs font-bold transition flex items-center space-x-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Download className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Export .sql.gz Database Dump</span>
+                  <span>Export Database</span>
                 </button>
               </div>
 
-              {selectedProject.isSupabaseStack && (
+              {(selectedProject.isSupabaseStack || (canDeleteDb(selectedProject) && !stackOfDatabase(selectedProject))) && (
                 <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-5 space-y-3">
                   <h4 className="font-bold text-rose-300 text-sm flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-rose-400" />
-                    <span>Danger Zone: Remove Supabase Project</span>
+                    <span>Danger Zone: {selectedProject.isSupabaseStack ? 'Remove Supabase Project' : 'Delete Database'}</span>
                   </h4>
                   <p className="text-xs text-rose-200/70 font-mono">
-                    This will stop and remove all GoTrue, PostgREST, Storage, and Deno PM2 processes. You can also optionally drop the PostgreSQL database.
+                    {selectedProject.isSupabaseStack
+                      ? 'This will stop and remove all GoTrue, PostgREST, Storage, and Deno PM2 processes. You can also optionally drop the PostgreSQL database.'
+                      : 'This permanently deletes the database and all its data. A backup is saved on the server first.'}
                   </p>
                   <button
-                    onClick={handleDeleteStack}
+                    onClick={() => openDelete(selectedProject)}
                     className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-onaccent font-bold font-mono text-xs rounded-xl transition cursor-pointer"
                   >
-                    Delete Supabase Stack
+                    {selectedProject.isSupabaseStack ? 'Delete Supabase Stack' : 'Delete Database'}
                   </button>
                 </div>
               )}
@@ -1198,13 +1231,21 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                     </div>
                   </div>
 
-                  <div className="space-y-2 pt-2">
+                  <div className="flex items-stretch gap-2 pt-2">
                     <button
                       onClick={() => openProjectStudio(proj)}
-                      className="w-full py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black font-mono text-xs rounded-xl shadow-lg flex items-center justify-center space-x-2 transition cursor-pointer"
+                      className="flex-1 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black font-mono text-xs rounded-xl shadow-lg flex items-center justify-center space-x-2 transition cursor-pointer"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>Manage Supabase Studio</span>
+                    </button>
+                    <button
+                      onClick={() => openDelete(proj)}
+                      className="px-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-xl transition cursor-pointer"
+                      title={`Delete ${proj.appName}`}
+                      aria-label={`Delete ${proj.appName}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
@@ -1250,14 +1291,25 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                     </div>
                   </div>
 
-                  <div className="space-y-2 pt-2">
+                  <div className="flex items-stretch gap-2 pt-2">
                     <button
                       onClick={() => openProjectStudio(db)}
-                      className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-white/10 rounded-xl font-mono text-xs font-bold transition flex items-center justify-center space-x-2 cursor-pointer"
+                      className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-white/10 rounded-xl font-mono text-xs font-bold transition flex items-center justify-center space-x-2 cursor-pointer"
                     >
                       <Database className="w-3.5 h-3.5 text-cyan-400" />
                       <span>Manage Database</span>
                     </button>
+                    {/* A stack's own database is deleted with its stack, whose services depend on it */}
+                    {canDeleteDb(db) && !stackOfDatabase(db) && (
+                      <button
+                        onClick={() => openDelete(db)}
+                        className="px-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-xl transition cursor-pointer"
+                        title={`Delete ${db.database} (a backup is taken first)`}
+                        aria-label={`Delete ${db.database}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -1273,6 +1325,75 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
           )}
         </div>
       )}
+
+      {/* MODAL: DELETE STACK OR DATABASE */}
+      {deleteTarget && (() => {
+        const isStack = !!deleteTarget.isSupabaseStack
+        const name = deleteNameOf(deleteTarget)
+        const dbRow = isStack ? (data.databases || []).find(d => d.id === deleteTarget.connectionId) : deleteTarget
+        const usedBy = dbRow?.projectNames || []
+        const dbUser = deleteTarget.appUser || deleteTarget.user
+        const removesData = !isStack || deleteForm.dropDatabase
+        return (
+          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+            <form onSubmit={handleDelete} autoComplete="off" className="bg-slate-900 border border-rose-500/40 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl font-mono text-xs">
+              <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                <h3 className="font-black text-white text-base flex items-center gap-2 min-w-0">
+                  <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
+                  <span className="break-all">Delete {name}</span>
+                </h3>
+                <button type="button" disabled={deleting} onClick={() => setDeleteTarget(null)} className="text-slate-400 hover:text-white cursor-pointer disabled:opacity-40">✕</button>
+              </div>
+
+              <p className="text-slate-300">
+                {isStack
+                  ? 'This stops and removes the Auth, REST, Storage and Functions services, their API keys and their nginx routes. Apps using this Supabase URL will stop working. Uploaded storage files stay on the server.'
+                  : deleteTarget.engine === 'redis'
+                    ? 'This permanently removes every key in this Redis database. A snapshot is saved in /var/backups/autodeploy-db first.'
+                    : 'This permanently deletes the database and all its data. A backup is saved in /var/backups/autodeploy-db first.'}
+              </p>
+
+              {isStack && (
+                <label className="flex items-start gap-2 text-slate-300 cursor-pointer">
+                  <input type="checkbox" className="mt-0.5" checked={deleteForm.dropDatabase} onChange={(e) => setDeleteForm(f => ({ ...f, dropDatabase: e.target.checked }))} />
+                  <span>Also delete the PostgreSQL database <span className="text-rose-300">{deleteTarget.db?.name}</span> with all its tables and users (a backup is saved in /var/backups/autodeploy-db first)</span>
+                </label>
+              )}
+              {!isStack && ['postgresql', 'mysql'].includes(deleteTarget.engine) && dbUser && !SYSTEM_DB_USERS.includes(dbUser.toLowerCase()) && (
+                <label className="flex items-start gap-2 text-slate-300 cursor-pointer">
+                  <input type="checkbox" className="mt-0.5" checked={deleteForm.dropUser} onChange={(e) => setDeleteForm(f => ({ ...f, dropUser: e.target.checked }))} />
+                  <span>Also remove the user {dbUser} (kept if it still has other databases)</span>
+                </label>
+              )}
+              {removesData && usedBy.length > 0 && (
+                <p className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-300">Used by {usedBy.join(', ')}, which will stop working.</p>
+              )}
+
+              <label className="block space-y-1">
+                <span className="text-slate-300 font-bold">Type <span className="text-rose-300">{name}</span> to confirm:</span>
+                <input
+                  autoFocus
+                  type="text"
+                  value={deleteForm.confirm}
+                  onChange={(e) => setDeleteForm(f => ({ ...f, confirm: e.target.value }))}
+                  className="w-full p-2.5 bg-slate-950 border border-white/10 rounded-xl text-white focus:outline-none focus:border-rose-500"
+                />
+              </label>
+
+              {deleteError && <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-300 whitespace-pre-wrap break-all">{deleteError}</div>}
+
+              <div className="flex items-center justify-end space-x-3 pt-3 border-t border-white/10">
+                <button type="button" disabled={deleting} onClick={() => setDeleteTarget(null)} className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold hover:bg-slate-700 cursor-pointer disabled:opacity-40">
+                  Cancel
+                </button>
+                <button type="submit" disabled={deleting || deleteForm.confirm !== name} className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-onaccent font-black rounded-xl cursor-pointer disabled:opacity-50">
+                  {deleting ? 'Deleting...' : removesData ? 'Back Up & Delete' : 'Delete Stack'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )
+      })()}
 
       {/* MODAL 1: DEPLOY NEW SUPABASE STACK */}
       {showDeployModal && (
@@ -1560,6 +1681,16 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
         </div>
       )}
 
+      {showExport && connectionIdOf(selectedProject) && (
+        <ExportDatabaseModal
+          database={{
+            id: connectionIdOf(selectedProject),
+            engine: selectedProject.isSupabaseStack ? 'postgresql' : selectedProject.engine,
+            database: selectedProject.isSupabaseStack ? selectedProject.db?.name : selectedProject.database
+          }}
+          onClose={() => setShowExport(false)}
+        />
+      )}
     </div>
   )
 }

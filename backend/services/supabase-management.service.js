@@ -24,6 +24,7 @@ import {
   restartPm2,
   projectPm2,
   forgetDiscovery,
+  backupBeforeDrop,
   RESERVED_DB_USERS
 } from './database.service.js'
 import { q } from './host.service.js'
@@ -559,18 +560,24 @@ export async function manageStorageBucket(host, appName, action, payload = {}) {
 }
 
 /**
- * Delete a self-hosted Supabase stack and clean up its services and nginx routes.
+ * Delete a self-hosted Supabase stack and clean up its services and nginx routes. `confirm` must
+ * repeat the app name. With `dropDb`, its database is backed up first (nothing is removed when the
+ * backup fails) and then dropped. Uploaded storage files are kept.
  */
-export async function deleteSupabaseStack(host, appName, dropDb = false) {
+export async function deleteSupabaseStack(host, appName, { confirm, dropDb = false } = {}) {
   appName = stackAppName(appName)
+  if (String(confirm || '') !== appName) throw httpErr(400, `Type the stack name (${appName}) to confirm.`)
   let stack = null
   try { stack = await readStackJson(host, appName) } catch { /* already gone: still clean up */ }
+  const dbName = stack?.db?.name
+  const canDrop = dropDb && dbName && !['postgres', 'template0', 'template1'].includes(dbName)
+  const backup = canDrop ? await backupBeforeDrop(host, dbName) : null
+
   await removeStackNginx(host, appName)
   await host.exec(removeStackScript(appName))
 
   let dropped = false
-  const dbName = stack?.db?.name
-  if (dropDb && dbName && !['postgres', 'template0', 'template1'].includes(dbName)) {
+  if (backup) {
     await psqlStdin(host, 'postgres', `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = ${sqlLit(dbName)} AND pid <> pg_backend_pid();\nDROP DATABASE IF EXISTS ${sqlIdent(dbName)};\n`)
     const dbUser = stack.db?.user
     if (dbUser && !RESERVED_DB_USERS.has(dbUser.toLowerCase())) {
@@ -581,7 +588,8 @@ export async function deleteSupabaseStack(host, appName, dropDb = false) {
   }
   forgetDiscovery(host)
 
-  return { success: true, message: `Removed Supabase stack for ${appName}${dropped ? ` and dropped database ${dbName}` : ''}` }
+  const dbNote = dropped ? ` and dropped database ${dbName}. A backup is at ${backup}.` : dropDb ? '. Its database was not found, so none was dropped.' : dbName ? `. Database ${dbName} was kept.` : '.'
+  return { success: true, message: `Removed Supabase stack ${appName}${dbNote}`, backup }
 }
 
 // ------------------------------------------------------------------ projects

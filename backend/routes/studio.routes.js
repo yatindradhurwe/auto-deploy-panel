@@ -631,10 +631,10 @@ async function requireDbManager(req, host, connectionId) {
   }
 }
 
-/** POST /api/studio/databases/export { connectionId } → .sql.gz download */
+/** POST /api/studio/databases/export { connectionId, schemaOnly? } → .sql.gz download (.archive.gz for MongoDB) */
 router.post('/databases/export', withHost(async (req, res, host) => {
   await requireDbManager(req, host, req.body.connectionId)
-  const dump = await exportDatabase(host, req.body.connectionId)
+  const dump = await exportDatabase(host, req.body.connectionId, { schemaOnly: req.body.schemaOnly === true })
   res.download(dump.localPath, dump.fileName, () => { dump.cleanup().catch(() => {}) })
 }))
 
@@ -782,10 +782,10 @@ router.post('/supabase/projects/users', stackHandler((body, req, host) => manage
 router.post('/supabase/projects/buckets', stackHandler((body, req, host) => manageStorageBucket(host, body.appName, body.action, body.payload || {})))
 
 /**
- * POST /api/studio/supabase/projects/delete
- * Delete Supabase stack and clean up services
+ * POST /api/studio/supabase/projects/delete { appName, confirm, dropDatabase? }
+ * Delete Supabase stack and clean up services; dropDatabase backs the database up, then drops it
  */
-router.post('/supabase/projects/delete', stackHandler((body, req, host) => deleteSupabaseStack(host, body.appName, body.dropDatabase === true)))
+router.post('/supabase/projects/delete', stackHandler((body, req, host) => deleteSupabaseStack(host, body.appName, { confirm: body.confirm, dropDb: body.dropDatabase === true })))
 
 /**
  * POST /api/studio/projects/attach-database
