@@ -71,17 +71,17 @@ export const TASKS = {
   'check-updates': {
     label: 'Check for updates',
     timeout: 300000,
-    script: `${AS_ROOT}; command -v apt-get >/dev/null || { echo "apt is not available on this server."; exit 0; }; $S apt-get update -qq 2>&1 | tail -n 5; n=$(apt list --upgradable 2>/dev/null | tail -n +2 | wc -l); echo "$n package(s) can be upgraded."; apt list --upgradable 2>/dev/null | tail -n +2 | head -n 40`
+    script: `${AS_ROOT}; command -v apt-get >/dev/null || { echo "apt is not available on this server."; exit 0; }; rm -f /tmp/.adp-apt-updates-* 2>/dev/null; $S apt-get update -qq 2>&1 | tail -n 5; n=$(apt list --upgradable 2>/dev/null | tail -n +2 | wc -l); echo "$n package(s) can be upgraded."; apt list --upgradable 2>/dev/null | tail -n +2 | head -n 40`
   },
   'apt-upgrade': {
     label: 'Install updates',
     timeout: 1800000,
-    script: `${AS_ROOT}; command -v apt-get >/dev/null || { echo "apt is not available on this server."; exit 1; }; A="$S env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120"; $A update -qq && $A -y -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef upgrade 2>&1 | tail -n 40; [ -f /var/run/reboot-required ] && echo "A reboot is required to finish the updates."`
+    script: `${AS_ROOT}; command -v apt-get >/dev/null || { echo "apt is not available on this server."; exit 1; }; rm -f /tmp/.adp-apt-updates-* 2>/dev/null; A="$S env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120"; $A update -qq && $A -y -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef upgrade 2>&1 | tail -n 40; [ -f /var/run/reboot-required ] && echo "A reboot is required to finish the updates."`
   },
   'apt-autoremove': {
     label: 'Remove unused packages',
     timeout: 600000,
-    script: `${AS_ROOT}; command -v apt-get >/dev/null || { echo "apt is not available on this server."; exit 0; }; $S env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 -y autoremove 2>&1 | tail -n 20`
+    script: `${AS_ROOT}; command -v apt-get >/dev/null || { echo "apt is not available on this server."; exit 0; }; rm -f /tmp/.adp-apt-updates-* 2>/dev/null; $S env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 -y autoremove 2>&1 | tail -n 20`
   },
   'restart-service': {
     label: 'Restart service',
@@ -126,7 +126,13 @@ echo "kernel=$(uname -r)"
 echo "hostname=$(hostname)"
 echo "cpuModel=$(awk -F: '/model name/{gsub(/^ +/,"",$2); print $2; exit}' /proc/cpuinfo)"
 echo "rebootRequired=$([ -f /var/run/reboot-required ] && echo 1 || echo 0)"
-echo "updates=$(command -v apt >/dev/null && apt list --upgradable 2>/dev/null | tail -n +2 | wc -l || echo -1)"
+uf=/tmp/.adp-apt-updates-$(id -u)
+if ! command -v apt >/dev/null; then echo "updates=-1"
+else
+  # apt list costs ~80 MB and a second of CPU; this script is polled every few seconds, so cache it for 30 min.
+  [ -n "$(find "$uf" -mmin -30 2>/dev/null)" ] || (apt list --upgradable 2>/dev/null | tail -n +2 | wc -l) > "$uf" 2>/dev/null
+  echo "updates=$(cat "$uf" 2>/dev/null || echo -1)"
+fi
 echo "sudo=$([ "$(id -u)" = 0 ] && echo root || ($S true 2>/dev/null && echo sudo || echo none))"
 echo "--DISKS--"
 df -P -B1 -x tmpfs -x devtmpfs -x squashfs -x overlay 2>/dev/null | tail -n +2

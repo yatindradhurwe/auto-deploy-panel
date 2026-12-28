@@ -32,17 +32,21 @@ export async function executeProjectAutoUpdate(appName, triggerSource = 'manual'
   const branch = config.branch || undefined // unset → updateProject keeps the folder's current branch
   const gitRepoUrl = config.gitRepoUrl || ownerSettings.gitRepoUrl || ''
 
-  console.log(`[ANTIGRAVITY AUTO-UPDATE] Executing update for project '${appName}' triggered via '${triggerSource}'...`)
+  const periodic = triggerSource === 'periodic'
+  // Periodic checks run every few minutes; only log them when something was deployed or went wrong
+  if (!periodic) console.log(`[ANTIGRAVITY AUTO-UPDATE] Executing update for project '${appName}' triggered via '${triggerSource}'...`)
 
   let outputLog = ''
   let status = 'success'
+  let unchanged = false
+  let errorMessage = ''
 
   try {
     // Prefer the connected server record (stored credentials); fall back to the owner's saved SSH settings
     const server = (config.serverId && getServerById(config.serverId)) ||
       Object.values(readDb().servers || {}).find(s => (s.ipAddress === host || s.hostname === host) && (!config.organizationId || s.organizationId === config.organizationId)) ||
       { id: `auto-${host}`, name: host, ipAddress: host, port, username, password }
-    await updateProject(getHost(server), {
+    const result = await updateProject(getHost(server), {
       projectPath,
       appName,
       branch,
@@ -51,21 +55,31 @@ export async function executeProjectAutoUpdate(appName, triggerSource = 'manual'
       onlyIfChanged: triggerSource === 'periodic'
     }, (text) => { outputLog += text })
     status = 'success'
+    unchanged = !!result?.unchanged
+    if (!unchanged) console.log(`[ANTIGRAVITY AUTO-UPDATE] Updated '${appName}' (${triggerSource}).`)
+    else if (config.lastStatus === 'failed') console.log(`[ANTIGRAVITY AUTO-UPDATE] '${appName}' is working again (already up to date).`)
   } catch (err) {
     status = 'failed'
+    errorMessage = err.message
     outputLog += `\n❌ AUTO-UPDATE ERROR: ${err.message}`
-    console.error(`[ANTIGRAVITY AUTO-UPDATE] Failed for project '${appName}':`, err.message)
+    // A failing periodic check repeats every few minutes: log it when it starts failing or the error changes
+    if (!periodic || config.lastStatus !== 'failed' || config.lastError !== err.message) {
+      console.error(`[ANTIGRAVITY AUTO-UPDATE] Failed for project '${appName}':`, err.message)
+    }
   }
 
   // Update DB config state
   saveProjectAutoUpdateConfig(appName, {
     lastAutoUpdate: new Date().toISOString(),
     lastStatus: status,
-    lastLog: outputLog.slice(-2000) // Keep last 2000 chars of output
+    lastLog: outputLog.slice(-2000), // Keep last 2000 chars of output
+    lastError: errorMessage
   })
 
-  // Record audit trail log
-  recordWebhookAuditLog({
+  // Periodic checks that found nothing new would push real deploys out of the (capped) audit trail,
+  // and a periodic failure is recorded once, not on every retry
+  const repeatedFailure = periodic && status === 'failed' && config.lastStatus === 'failed' && config.lastError === errorMessage
+  if (!(periodic && unchanged) && !repeatedFailure) recordWebhookAuditLog({
     appName,
     triggerSource,
     status,
@@ -108,7 +122,6 @@ export function initAutoUpdateService() {
         const elapsedMinutes = (now - lastRun) / (1000 * 60)
 
         if (elapsedMinutes >= intervalMinutes) {
-          console.log(`[ANTIGRAVITY AUTO-UPDATE WORKER] Interval of ${intervalMinutes}m reached for '${appName}'. Triggering auto-update...`)
           await executeProjectAutoUpdate(appName, 'periodic')
         }
       }
