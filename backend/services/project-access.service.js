@@ -116,6 +116,11 @@ function requireShareableMember(req, userId) {
   return member
 }
 
+/** The organization's servers that can be shared with members (never the platform host). */
+export function shareableServers(organizationId) {
+  return getServersByOrgId(organizationId).filter((s) => !isPlatformHost(s))
+}
+
 /** One member's access to each of the organization's servers and the projects shared with them. */
 export function memberAccess(req, userId) {
   const member = requireShareableMember(req, userId)

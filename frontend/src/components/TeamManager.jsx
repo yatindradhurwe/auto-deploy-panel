@@ -8,8 +8,10 @@ export default function TeamManager({ apiBaseUrl = '' }) {
   const [members, setMembers] = useState([])
   const [loading, setLoading] = useState(true)
   const [showInviteModal, setShowInviteModal] = useState(false)
-  const [inviteForm, setInviteForm] = useState({ email: '', role: 'DEVELOPER' })
+  const [inviteForm, setInviteForm] = useState({ email: '', role: 'DEVELOPER', serverIds: [] })
   const [canManage, setCanManage] = useState(false) // organization owner or admin
+  const [servers, setServers] = useState([]) // servers that can be shared with members
+  const [canChangeRoles, setCanChangeRoles] = useState(false) // organization owner only
   const [accessMember, setAccessMember] = useState(null)
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
@@ -25,6 +27,8 @@ export default function TeamManager({ apiBaseUrl = '' }) {
       const data = await res.json()
       if (data.members) setMembers(data.members)
       setCanManage(!!data.canManage)
+      setCanChangeRoles(!!data.canChangeRoles)
+      setServers(data.servers || [])
     } catch (err) {
       console.error('Failed to fetch team members:', err)
     } finally {
@@ -56,9 +60,9 @@ export default function TeamManager({ apiBaseUrl = '' }) {
       setSuccessMsg(data.message)
       setNewMemberLogin(data.tempPassword ? { email: inviteForm.email.trim().toLowerCase(), tempPassword: data.tempPassword } : null)
       setShowInviteModal(false)
-      // Developers and viewers see nothing until a server or project is shared with them
-      if (inviteForm.role !== 'ADMIN' && data.member) setAccessMember({ userId: data.member.userId, fullName: inviteForm.email.trim(), email: inviteForm.email.trim() })
-      setInviteForm({ email: '', role: 'DEVELOPER' })
+      // Without a server they see nothing yet: offer to share servers or single projects right away
+      if (inviteForm.role !== 'ADMIN' && !inviteForm.serverIds.length && data.member) setAccessMember({ userId: data.member.userId, fullName: inviteForm.email.trim(), email: inviteForm.email.trim() })
+      setInviteForm({ email: '', role: 'DEVELOPER', serverIds: [] })
       fetchMembers()
     } catch (err) {
       setError(err.message)
@@ -66,6 +70,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
   }
 
   const handleRoleChange = async (userId, newRole) => {
+    if (newRole === 'OWNER' && !window.confirm('Make this member the owner? You will become an admin and can no longer change roles.')) return
     try {
       const token = jwtToken
       const res = await fetch(`${apiBaseUrl}/api/team/members/${userId}/role`, {
@@ -76,7 +81,8 @@ export default function TeamManager({ apiBaseUrl = '' }) {
         },
         body: JSON.stringify({ role: newRole })
       })
-      if (res.ok) fetchMembers()
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Try again.')
+      fetchMembers()
     } catch (err) {
       alert('Role update failed: ' + err.message)
     }
@@ -90,7 +96,8 @@ export default function TeamManager({ apiBaseUrl = '' }) {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` }
       })
-      if (res.ok) fetchMembers()
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Try again.')
+      fetchMembers()
     } catch (err) {
       alert('Remove member failed: ' + err.message)
     }
@@ -175,7 +182,8 @@ export default function TeamManager({ apiBaseUrl = '' }) {
                   <td className="py-4 px-6">
                     <select
                       value={m.role}
-                      disabled={!canManage}
+                      disabled={!canChangeRoles || m.role === 'OWNER'}
+                      title={!canChangeRoles ? 'Only the owner can change roles' : m.role === 'OWNER' ? 'To change the owner, make another member the OWNER' : undefined}
                       onChange={(e) => handleRoleChange(m.userId, e.target.value)}
                       className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-cyan-300 font-semibold focus:outline-none focus:border-cyan-500"
                     >
@@ -201,13 +209,13 @@ export default function TeamManager({ apiBaseUrl = '' }) {
                     {new Date(m.joinedAt).toLocaleDateString()}
                   </td>
                   {canManage && <td className="py-4 px-6 text-right">
-                    <button
+                    {m.role !== 'OWNER' && (canChangeRoles || m.role !== 'ADMIN') && <button
                       onClick={() => handleRemoveMember(m.userId)}
                       className="p-1.5 hover:bg-rose-500/10 text-slate-400 hover:text-rose-400 rounded-lg transition"
                       title="Remove Member"
                     >
                       <Trash2 className="w-4 h-4" />
-                    </button>
+                    </button>}
                   </td>}
                 </tr>
               ))
@@ -221,7 +229,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
       {/* Invite Member Modal */}
       {showInviteModal && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 shadow-2xl">
             <h3 className="text-lg font-bold text-white mb-1">Invite Team Member</h3>
             <p className="text-xs text-slate-400 mb-5">Grant access to your organization dashboard and Code Studio</p>
 
@@ -251,11 +259,51 @@ export default function TeamManager({ apiBaseUrl = '' }) {
                   onChange={(e) => setInviteForm({ ...inviteForm, role: e.target.value })}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500"
                 >
-                  <option value="ADMIN">ADMIN - Full Workspace Control</option>
+                  {canChangeRoles && <option value="ADMIN">ADMIN - Full Workspace Control</option>}
                   <option value="DEVELOPER">DEVELOPER - Only servers and projects shared with them</option>
                   <option value="VIEWER">VIEWER - Only servers and projects shared with them</option>
                 </select>
               </div>
+
+              {inviteForm.role === 'ADMIN' ? (
+                <p className="text-slate-400">Admins see every server and project.</p>
+              ) : servers.length === 0 ? (
+                <p className="text-slate-400">Your organization has no servers that can be shared yet. The platform's own servers can't be shared; connect a server to your organization first.</p>
+              ) : (
+                <fieldset>
+                  <div className="flex items-center justify-between mb-1">
+                    <legend className="text-slate-300 font-semibold">{inviteForm.role === 'VIEWER' ? 'View access to servers' : 'Full access to servers'}{inviteForm.serverIds.length ? ` (${inviteForm.serverIds.length} selected)` : ''}</legend>
+                    {servers.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setInviteForm({ ...inviteForm, serverIds: inviteForm.serverIds.length === servers.length ? [] : servers.map((s) => s.id) })}
+                        className="text-cyan-400 font-semibold hover:underline cursor-pointer"
+                      >
+                        {inviteForm.serverIds.length === servers.length ? 'Clear all' : 'Select all'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-48 overflow-y-auto bg-slate-950 border border-slate-800 rounded-xl divide-y divide-slate-800">
+                    {servers.map((s) => (
+                      <label key={s.id} className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-slate-800/50">
+                        <input
+                          type="checkbox"
+                          checked={inviteForm.serverIds.includes(s.id)}
+                          onChange={(e) => setInviteForm({ ...inviteForm, serverIds: e.target.checked ? [...inviteForm.serverIds, s.id] : inviteForm.serverIds.filter((id) => id !== s.id) })}
+                          className="shrink-0"
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-slate-200 font-semibold truncate">{s.name}</span>
+                          <span className="block text-slate-500 truncate">{s.address}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-slate-500">
+                    {inviteForm.role === 'VIEWER' ? 'Status, logs and git history of every project on the selected servers.' : 'Update, restart, logs, env, files and git for every project on the selected servers.'} To share single projects instead, leave this empty and choose them next.
+                  </p>
+                </fieldset>
+              )}
 
               <div className="flex space-x-3 pt-2">
                 <button

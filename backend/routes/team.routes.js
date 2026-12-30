@@ -6,17 +6,20 @@ import {
   getOrganizationMembers,
   addOrganizationMember,
   removeOrganizationMember,
-  updateMemberRole,
   getUserByEmail,
   createUser,
   getAuditLogsByOrgId,
   recordAuditLog
 } from '../services/db.service.js'
+import { isSystemAdminUser } from '../config/secrets.js'
 import { checkEntitlement } from '../services/subscription.service.js'
-import { generateTempPassword } from '../services/admin.service.js'
-import { removeSharesForMember, memberAccess, setServerShare, isOrgAdmin } from '../services/project-access.service.js'
+import { generateTempPassword, setOrganizationMemberRole } from '../services/admin.service.js'
+import { removeSharesForMember, memberAccess, setServerShare, shareableServers, isOrgAdmin } from '../services/project-access.service.js'
 
 const INVITE_ROLES = ['ADMIN', 'DEVELOPER', 'VIEWER']
+
+/** Owners decide who is an admin: only they change roles, invite admins, or remove admins and owners. */
+const isOwner = (req) => String(req.tenant.memberRole).toUpperCase() === 'OWNER' || isSystemAdminUser(req.user)
 
 const router = express.Router()
 
@@ -26,21 +29,21 @@ const router = express.Router()
 router.get('/members', authenticateToken, requireTenant, (req, res) => {
   try {
     const members = getOrganizationMembers(req.tenant.organizationId)
-    if (!isOrgAdmin(req)) return res.json({ members, canManage: false })
+    if (!isOrgAdmin(req)) return res.json({ members, canManage: false, canChangeRoles: false })
     // What each member can reach, summarised for the list
     const withAccess = members.map(m => {
       const { fullAccess, servers } = memberAccess(req, m.userId)
       const whole = servers.filter(s => s.role)
       return { ...m, access: { fullAccess, servers: whole.map(s => s.name), projects: servers.filter(s => !s.role).flatMap(s => s.projects.map(p => p.projectName)) } }
     })
-    res.json({ members: withAccess, canManage: true })
+    res.json({ members: withAccess, canManage: true, canChangeRoles: isOwner(req), servers: shareableServers(req.tenant.organizationId).map(s => ({ id: s.id, name: s.name, address: s.ipAddress || s.hostname || '' })) })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
 })
 
 /**
- * POST /api/team/invite
+ * POST /api/team/invite { email, role, serverIds? } — serverIds: servers a developer or viewer gets as a whole
  */
 router.post('/invite', authenticateToken, requireTenant, requireRole(['OWNER', 'ADMIN']), (req, res) => {
   try {
@@ -53,13 +56,29 @@ router.post('/invite', authenticateToken, requireTenant, requireRole(['OWNER', '
       return res.status(400).json({ error: `Role must be one of ${INVITE_ROLES.join(', ')}.` })
     }
 
+    if (role === 'ADMIN' && !isOwner(req)) {
+      return res.status(403).json({ error: 'Only the organization owner can invite admins.' })
+    }
+
+    // Inviting someone again must not change their role
+    const cleanEmail = email.trim().toLowerCase()
+    if (getOrganizationMembers(req.tenant.organizationId).some(m => m.email.toLowerCase() === cleanEmail)) {
+      return res.status(409).json({ error: `${cleanEmail} is already a member of your organization.` })
+    }
+
+    // Checked before the account is created, so a bad choice changes nothing. Admins already see every server
+    const serverIds = role === 'ADMIN' ? [] : [...new Set(Array.isArray(req.body.serverIds) ? req.body.serverIds.map(String) : [])]
+    const shareable = shareableServers(req.tenant.organizationId)
+    if (serverIds.some(id => !shareable.some(s => s.id === id))) {
+      return res.status(400).json({ error: 'One of the selected servers was not found or cannot be shared. Refresh the page and choose again.' })
+    }
+
     // Quota check
     const entitlement = checkEntitlement(req.tenant.organizationId, 'teamMembers')
     if (!entitlement.allowed) {
       return res.status(403).json({ error: entitlement.reason })
     }
 
-    const cleanEmail = email.trim().toLowerCase()
     let user = getUserByEmail(cleanEmail)
     let tempPassword = null
 
@@ -80,13 +99,16 @@ router.post('/invite', authenticateToken, requireTenant, requireRole(['OWNER', '
       role
     })
 
+    // Full access to a server: Manager on every project there. A viewer's role stays read-only
+    for (const id of serverIds) setServerShare(req, user.id, id, role === 'VIEWER' ? 'viewer' : 'manager')
+
     recordAuditLog({
       organizationId: req.tenant.organizationId,
       userId: req.user.id,
       action: 'TEAM_MEMBER_INVITED',
       resourceType: 'user',
       resourceId: user.id,
-      details: { email: cleanEmail, role }
+      details: { email: cleanEmail, role, servers: shareable.filter(s => serverIds.includes(s.id)).map(s => s.name) }
     })
 
     res.json({
@@ -132,23 +154,31 @@ router.put('/members/:userId/servers/:serverId', authenticateToken, requireTenan
 })
 
 /**
- * PUT /api/team/members/:userId/role
+ * PUT /api/team/members/:userId/role — owner only
  */
-router.put('/members/:userId/role', authenticateToken, requireTenant, requireRole(['OWNER', 'ADMIN']), (req, res) => {
+router.put('/members/:userId/role', authenticateToken, requireTenant, requireRole(['OWNER']), (req, res) => {
   try {
-    const { role } = req.body
-    const updated = updateMemberRole(req.tenant.organizationId, req.params.userId, role)
-    
+    const role = String(req.body?.role || '').toUpperCase()
+    if (!['OWNER', ...INVITE_ROLES].includes(role)) return res.status(400).json({ error: `Role must be one of OWNER, ${INVITE_ROLES.join(', ')}.` })
+    const before = getOrganizationMembers(req.tenant.organizationId).find(m => m.userId === req.params.userId)
+    if (!before) return res.status(404).json({ error: 'This person is not a member of your organization.' })
+    // An organization keeps one owner: making someone else the owner turns the current one into an admin
+    try {
+      setOrganizationMemberRole(req.tenant.organizationId, req.params.userId, role)
+    } catch (err) {
+      return res.status(400).json({ error: err.message })
+    }
+
     recordAuditLog({
       organizationId: req.tenant.organizationId,
       userId: req.user.id,
       action: 'MEMBER_ROLE_UPDATED',
       resourceType: 'user',
       resourceId: req.params.userId,
-      details: { role }
+      details: { email: before.email, from: before.role, role }
     })
 
-    res.json({ success: true, member: updated })
+    res.json({ success: true, member: { ...before, role } })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -159,6 +189,10 @@ router.put('/members/:userId/role', authenticateToken, requireTenant, requireRol
  */
 router.delete('/members/:userId', authenticateToken, requireTenant, requireRole(['OWNER', 'ADMIN']), (req, res) => {
   try {
+    const target = getOrganizationMembers(req.tenant.organizationId).find(m => m.userId === req.params.userId)
+    if (!target) return res.status(404).json({ error: 'This person is not a member of your organization.' })
+    if (target.role === 'OWNER') return res.status(403).json({ error: 'The owner cannot be removed. Make someone else the owner first.' })
+    if (target.role === 'ADMIN' && !isOwner(req)) return res.status(403).json({ error: 'Only the organization owner can remove admins.' })
     const removed = removeOrganizationMember(req.tenant.organizationId, req.params.userId)
     if (removed) removeSharesForMember(req.tenant.organizationId, req.params.userId)
 

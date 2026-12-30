@@ -18,9 +18,11 @@ const test = async (name, fn) => { await fn(); console.log(`ok - ${name}`) }
 
 const db = readDb()
 const addUser = (id) => { db.users[id] = { id, email: `${id}@example.com`, fullName: id, status: 'active', isVerified: true, organizationId: 'org-t' } }
-for (const id of ['boss', 'dev', 'out']) addUser(id)
+for (const id of ['boss', 'dev', 'out', 'adm', 'adm2']) addUser(id)
+db.subscriptions = { ...db.subscriptions, 'org-t': { id: 'sub-t', organizationId: 'org-t', planId: 'BUSINESS', status: 'active' } } // room for the invites
 db.organizations['org-t'] = { id: 'org-t', name: 'T', ownerId: 'boss', status: 'active' }
-db.organizationMembers.push({ id: 'm1', organizationId: 'org-t', userId: 'boss', role: 'OWNER' }, { id: 'm2', organizationId: 'org-t', userId: 'dev', role: 'DEVELOPER' })
+db.organizationMembers.push({ id: 'm1', organizationId: 'org-t', userId: 'boss', role: 'OWNER' }, { id: 'm2', organizationId: 'org-t', userId: 'dev', role: 'DEVELOPER' },
+  { id: 'm3', organizationId: 'org-t', userId: 'adm', role: 'ADMIN' }, { id: 'm4', organizationId: 'org-t', userId: 'adm2', role: 'ADMIN' })
 for (const [id, ip] of [['srv-a', '192.0.2.1'], ['srv-b', '192.0.2.2'], ['srv-c', '192.0.2.3']]) {
   db.servers[id] = { id, name: id, organizationId: 'org-t', ipAddress: ip, port: 22, username: 'root', password: 'TOPSECRET', sshKey: 'TOPSECRET' }
 }
@@ -36,7 +38,7 @@ app.use('/api/projects', await routes('projects'))
 // The real authorization, with a stand-in for the studio routes that would open SSH
 app.use('/api/studio', authenticateToken, requireTenant, requireStudioAccess, (req, res) => res.json({ level: req.studioAccess.level, serverId: req.tenant.serverId }))
 const web = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
-const tokens = Object.fromEntries(['boss', 'dev'].map((id) => [id, signSessionToken(readDb().users[id], { organizationId: 'org-t', req: { headers: {}, ip: '127.0.0.1' } })]))
+const tokens = Object.fromEntries(['boss', 'dev', 'adm'].map((id) => [id, signSessionToken(readDb().users[id], { organizationId: 'org-t', req: { headers: {}, ip: '127.0.0.1' } })]))
 const call = async (who, method, url, { body, server } = {}) => {
   const res = await fetch(`http://127.0.0.1:${web.address().port}/api${url}`, {
     method, headers: { Authorization: `Bearer ${tokens[who]}`, 'Content-Type': 'application/json', ...(server ? { 'X-Server-Id': server } : {}) }, body: body && JSON.stringify(body)
@@ -108,12 +110,49 @@ await test('only owners and admins manage access and servers', async () => {
   assert.strictEqual((await call('boss', 'PUT', '/team/members/boss/servers/srv-a', { body: { role: 'viewer' } })).status, 400)
 })
 
+const roleOf = (id) => readDb().organizationMembers.find((m) => m.organizationId === 'org-t' && m.userId === id)?.role
+const setRole = (who, id, role) => call(who, 'PUT', `/team/members/${id}/role`, { body: { role } })
+
+await test('only the owner changes roles, and admins have no way around it', async () => {
+  for (const who of ['adm', 'dev']) assert.strictEqual((await setRole(who, 'dev', 'ADMIN')).status, 403, who)
+  assert.strictEqual((await setRole('adm', 'adm', 'OWNER')).status, 403)
+  const invite = (who, email, role) => call(who, 'POST', '/team/invite', { body: { email, role } })
+  assert.strictEqual((await invite('adm', 'new@example.com', 'ADMIN')).status, 403)
+  assert.strictEqual((await invite('adm', 'Dev@example.com', 'VIEWER')).status, 409, 'inviting again does not change the role')
+  for (const id of ['adm2', 'boss']) assert.strictEqual((await call('adm', 'DELETE', `/team/members/${id}`)).status, 403, id)
+  assert.deepStrictEqual(['boss', 'adm', 'adm2', 'dev'].map(roleOf), ['OWNER', 'ADMIN', 'ADMIN', 'DEVELOPER'])
+  assert.strictEqual((await call('adm', 'GET', '/team/members')).body.canChangeRoles, false)
+
+  assert.strictEqual((await setRole('boss', 'dev', 'VIEWER')).status, 200)
+  assert.strictEqual(roleOf('dev'), 'VIEWER')
+  assert.strictEqual((await setRole('boss', 'dev', 'KING')).status, 400)
+  assert.strictEqual((await setRole('boss', 'boss', 'ADMIN')).status, 400, 'an organization always has an owner')
+  assert.strictEqual((await setRole('boss', 'adm', 'OWNER')).status, 200)
+  assert.deepStrictEqual([roleOf('adm'), roleOf('boss'), readDb().organizations['org-t'].ownerId], ['OWNER', 'ADMIN', 'adm'])
+  assert.strictEqual((await setRole('boss', 'dev', 'ADMIN')).status, 403, 'the previous owner is an admin now')
+  assert.strictEqual((await setRole('adm', 'boss', 'OWNER')).status, 200)
+})
+
 await test('access ends when it is taken away or the member is removed', async () => {
   await share('srv-b', null)
   assert.deepStrictEqual(await seen('dev'), ['srv-c'])
   await share('srv-a', 'manager')
   await call('boss', 'DELETE', '/team/members/dev')
   assert.deepStrictEqual([readDb().serverShares.length, (readDb().projectShares || []).length], [0, 0])
+})
+
+await test('an invite can give several whole servers at once', async () => {
+  const invite = (email, role, serverIds) => call('boss', 'POST', '/team/invite', { body: { email, role, serverIds } })
+  const sharesOf = (r) => readDb().serverShares.filter((s) => s.userId === r.body.member.userId).map((s) => `${s.serverId}:${s.role}`).sort()
+  const users = Object.keys(readDb().users).length
+  assert.strictEqual((await invite('bad@example.com', 'DEVELOPER', ['srv-a', 'srv-other'])).status, 400)
+  assert.strictEqual(Object.keys(readDb().users).length, users, 'a bad server choice creates no account')
+  const d = await invite('d2@example.com', 'DEVELOPER', ['srv-a', 'srv-c', 'srv-a'])
+  assert.strictEqual(d.status, 200, d.text)
+  assert.deepStrictEqual(sharesOf(d), ['srv-a:manager', 'srv-c:manager'])
+  assert.deepStrictEqual(sharesOf(await invite('v2@example.com', 'VIEWER', ['srv-b'])), ['srv-b:viewer'])
+  assert.deepStrictEqual(sharesOf(await invite('a2@example.com', 'ADMIN', ['srv-b'])), [])
+  assert.deepStrictEqual((await call('boss', 'GET', '/team/members')).body.servers.map((s) => s.id), ['srv-a', 'srv-b', 'srv-c'])
 })
 
 await test('project folders are told apart from system folders', () => {

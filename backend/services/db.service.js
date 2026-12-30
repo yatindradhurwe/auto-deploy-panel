@@ -536,18 +536,6 @@ export function removeOrganizationMember(organizationId, userId) {
   return true
 }
 
-export function updateMemberRole(organizationId, userId, newRole) {
-  const db = readDb()
-  if (!db.organizationMembers) return null
-  const member = db.organizationMembers.find(m => m.organizationId === organizationId && m.userId === userId)
-  if (member) {
-    member.role = newRole
-    writeDb(db)
-    return member
-  }
-  return null
-}
-
 // --- Servers Helpers ---
 export function getServersByOrgId(orgId) {
   const db = readDb()
