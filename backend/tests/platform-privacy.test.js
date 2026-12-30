@@ -25,10 +25,15 @@ db.organizations['org-c'] = { id: 'org-c', name: 'C', ownerId: 'cust', status: '
 db.organizationMembers.push(
   { id: 'p1', organizationId: PLATFORM, userId: 'root', role: 'OWNER' }, { id: 'p2', organizationId: PLATFORM, userId: 'padm', role: 'ADMIN' },
   { id: 'p3', organizationId: 'org-c', userId: 'cust', role: 'OWNER' })
-const rows = [[PLATFORM, 'platform.invalid'], ['org-c', 'customer.invalid'], [undefined, 'old.invalid']]
-db.emailDomains = rows.map(([organizationId, domain]) => ({ domain, organizationId, dkimSelector: 'mail' }))
+// The platform admin was given one server: only that server's mail and logs are theirs, not the rest of the organization's
+db.servers = { panel: { id: 'panel', name: 'panel', organizationId: PLATFORM, ipAddress: '127.0.0.1' }, given: { id: 'given', name: 'given', organizationId: PLATFORM, ipAddress: '192.0.2.8' } }
+db.serverShares = [{ organizationId: PLATFORM, serverId: 'given', userId: 'padm', role: 'manager' }]
+addUser('nosrv', PLATFORM)
+db.organizationMembers.push({ id: 'p4', organizationId: PLATFORM, userId: 'nosrv', role: 'ADMIN' })
+const rows = [[PLATFORM, 'platform.invalid'], ['org-c', 'customer.invalid'], [undefined, 'old.invalid'], [PLATFORM, 'given.invalid', 'given']]
+db.emailDomains = rows.map(([organizationId, domain, serverId]) => ({ domain, organizationId, serverId, dkimSelector: 'mail' }))
 db.emailAccounts = rows.map(([organizationId, domain]) => ({ id: `box-${domain}`, email: `me@${domain}`, username: 'me', domain, organizationId, status: 'active' }))
-db.webhookAuditLogs = rows.map(([organizationId, domain]) => ({ id: domain, organizationId, appName: domain }))
+db.webhookAuditLogs = rows.map(([organizationId, domain, serverId]) => ({ id: domain, organizationId, serverId, appName: domain }))
 writeDb(db)
 
 const app = express()
@@ -37,13 +42,13 @@ app.use('/api/studio', authenticateToken, requireTenant, requireStudioAccess, aw
 app.use('/api/deploy', authenticateToken, requireTenant, requireDeployAccess, await routes('deploy'))
 const web = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
 const token = (id, opts = {}) => signSessionToken(readDb().users[id], { req: { headers: {}, ip: '127.0.0.1' }, ...opts })
-const tokens = { root: token('root'), padm: token('padm'), cust: token('cust'), viewingAsPadm: token('padm', { impersonatedBy: 'root' }) }
+const tokens = { root: token('root'), padm: token('padm'), nosrv: token('nosrv'), cust: token('cust'), viewingAsPadm: token('padm', { impersonatedBy: 'root' }) }
 const call = async (who, method, url, body) => {
   const res = await fetch(`http://127.0.0.1:${web.address().port}/api${url}`, { method, headers: { Authorization: `Bearer ${tokens[who]}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
   return { status: res.status, body: await res.json() }
 }
 const EXPECTED = {
-  root: ['customer.invalid', 'old.invalid', 'platform.invalid'], padm: ['platform.invalid'], viewingAsPadm: ['platform.invalid'], cust: ['customer.invalid']
+  root: ['customer.invalid', 'old.invalid', 'platform.invalid'], padm: ['given.invalid'], viewingAsPadm: ['given.invalid'], cust: ['customer.invalid']
 }
 
 await test('mail domains and mailboxes: own organization only, all for the super admin', async () => {
@@ -51,6 +56,7 @@ await test('mail domains and mailboxes: own organization only, all for the super
     assert.deepStrictEqual((await call(who, 'GET', '/studio/email/domains')).body.domains.map((d) => d.domain).sort(), expected, who)
     assert.deepStrictEqual((await call(who, 'GET', '/studio/email/accounts')).body.accounts.map((a) => a.domain).sort(), expected, who)
   }
+  for (const url of ['/studio/email/domains', '/studio/email/accounts', '/studio/webhooks/logs']) assert.strictEqual((await call('nosrv', 'GET', url)).status, 403, url)
 })
 
 await test('a platform organization admin cannot read, change or send from another organization\'s mailbox', async () => {
@@ -62,7 +68,7 @@ await test('a platform organization admin cannot read, change or send from anoth
     ['POST', '/studio/email/domains/delete', { domain: 'customer.invalid' }]
   ]) assert.strictEqual((await call('padm', method, url, body)).status, 404, `${method} ${url}`)
   assert.strictEqual((await call('padm', 'POST', '/studio/email/domains', { domain: 'customer.invalid' })).status, 409)
-  assert.strictEqual(readDb().emailAccounts.length, 3)
+  assert.strictEqual(readDb().emailAccounts.length, 4)
 })
 
 await test('webhook logs: own organization only, all for the super admin', async () => {

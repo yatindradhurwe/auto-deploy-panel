@@ -6,7 +6,7 @@ import { useApi } from '../hooks/useApi'
 const LEVELS = [{ value: 'manager', label: 'Manager' }, { value: 'viewer', label: 'Viewer' }]
 
 /**
- * Which servers and projects a developer or viewer can see (organization owners and admins only).
+ * Which servers an admin controls, or which servers and projects a developer or viewer can see (organization owners and admins only).
  * A whole server covers every project on it; otherwise projects are shared one by one.
  */
 export default function MemberAccessModal({ member, onClose }) {
@@ -78,7 +78,7 @@ export default function MemberAccessModal({ member, onClose }) {
         <p className="text-slate-400">They only see the servers and projects you choose here. Changes are saved right away.</p>
         {error && <Alert>{error}</Alert>}
         {!data ? !error && <Loading /> : data.fullAccess ? (
-          <EmptyState>Owners and admins see every server and project. Change their role to Developer or Viewer to limit what they see.</EmptyState>
+          <EmptyState>The owner sees every server and project.</EmptyState>
         ) : data.servers.length === 0 ? (
           <EmptyState>Your organization has no servers yet. Connect one first.</EmptyState>
         ) : (
@@ -98,12 +98,12 @@ export default function MemberAccessModal({ member, onClose }) {
                       <Select
                         value={s.role || ''}
                         onChange={(role) => setServerRole(s, role)}
-                        options={[{ value: '', label: s.projects.length ? 'Only chosen projects' : 'No access to whole server' }, { value: 'manager', label: 'Whole server: Manager' }, { value: 'viewer', label: 'Whole server: Viewer' }]}
+                        options={data.isAdmin ? [{ value: '', label: 'No access' }, { value: 'manager', label: 'Full control' }] : [{ value: '', label: s.projects.length ? 'Only chosen projects' : 'No access to whole server' }, { value: 'manager', label: 'Whole server: Manager' }, { value: 'viewer', label: 'Whole server: Viewer' }]}
                       />
                     </fieldset>
                   ) : <span className="text-slate-500">The server this panel runs on can't be shared</span>}
                 </div>
-                {s.shareable && (
+                {s.shareable && (!data.isAdmin || s.projects.length > 0) && (
                   <button onClick={() => toggleProjects(s.id)} aria-expanded={open === s.id} className="flex items-center gap-1 text-cyan-400 font-semibold hover:underline cursor-pointer">
                     {open === s.id ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                     Choose projects{s.projects.length ? ` (${s.projects.length} shared)` : ''}
@@ -138,6 +138,7 @@ export default function MemberAccessModal({ member, onClose }) {
           </ul>
         )}
         <p className="text-slate-500">
+          {data?.isAdmin && 'Admins have full control of the servers chosen here, including deploys, terminal, databases and email, and see no other server. '}
           Manager: update, restart, logs, env, files and git. Viewer: status, logs and git history. Managers can change code that runs on your server, so only give this to people you trust with it.
         </p>
       </div>

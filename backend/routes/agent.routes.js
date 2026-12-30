@@ -7,12 +7,12 @@ import { publicServer, testServerConnection, connectCloudServer, normalizePrivat
 import { normalizeFtpHost, testFtpLogin } from '../services/ftp.service.js'
 import { checkEntitlement } from '../services/subscription.service.js'
 import { isSystemAdminUser } from '../config/secrets.js'
-import { isOrgAdmin, visibleServers } from '../services/project-access.service.js'
+import { hasAdminRole, administersServer, giveToCreator, visibleServers } from '../services/project-access.service.js'
 
 const router = express.Router()
 
 /** Connecting and removing servers is for organization owners and admins (and platform admins). */
-const canManageServers = (req) => isOrgAdmin(req) || isSystemAdminUser(req.user)
+const canManageServers = (req) => hasAdminRole(req) || isSystemAdminUser(req.user)
 const requireServerAdmin = (req, res, next) => (canManageServers(req) ? next()
   : res.status(403).json({ success: false, error: 'Only organization owners and admins can connect or remove servers.' }))
 
@@ -75,7 +75,7 @@ router.get('/servers', authenticateToken, requireTenant, (req, res) => {
   try {
     // Credentials never leave the backend; members only get the servers shared with them
     const canManage = canManageServers(req)
-    const servers = visibleServers(req.user.id, req.tenant.organizationId, canManage ? 'OWNER' : req.tenant.memberRole).map(publicServer)
+    const servers = visibleServers(req.user.id, req.tenant.organizationId, isSystemAdminUser(req.user) ? 'OWNER' : req.tenant.memberRole).map(publicServer)
     res.json({ servers, canManage })
   } catch (err) {
     res.status(500).json({ error: err.message })
@@ -207,6 +207,7 @@ router.post('/servers', authenticateToken, requireTenant, requireServerAdmin, as
       ...login
     })
 
+    giveToCreator(req, server.id)
     res.json({ success: true, server: { ...publicServer(server), ...facts } })
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message })
@@ -219,7 +220,7 @@ router.post('/servers', authenticateToken, requireTenant, requireServerAdmin, as
 router.delete('/servers/:id', authenticateToken, requireTenant, requireServerAdmin, (req, res) => {
   try {
     const server = getServerById(req.params.id)
-    if (!server || !validateResourceOwnership(server, req)) return res.status(404).json({ error: 'Server not found.' })
+    if (!server || !validateResourceOwnership(server, req) || !(isSystemAdminUser(req.user) || administersServer(req, server.id))) return res.status(404).json({ error: 'Server not found.' })
     const deleted = deleteServer(req.params.id)
     forgetHost(req.params.id)
     res.json({ success: deleted })

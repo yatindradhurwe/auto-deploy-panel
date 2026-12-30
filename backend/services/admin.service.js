@@ -1,3 +1,4 @@
+import { giveServers, shareableServers } from './project-access.service.js'
 import crypto from 'crypto'
 import { readDb, writeDb } from './db.service.js'
 import { resolveSubscriptionStatus, daysLeft } from './subscription.service.js'
@@ -388,14 +389,22 @@ export function setOrganizationMemberRole(orgId, userId, role) {
   if (org.ownerId === userId && role !== 'OWNER') {
     throw new Error("Make another member the OWNER before changing the current owner's role.")
   }
+  const previousOwners = []
   if (role === 'OWNER') {
     for (const m of db.organizationMembers) {
-      if (m.organizationId === orgId && m.userId !== userId && m.role === 'OWNER') m.role = 'ADMIN'
+      if (m.organizationId === orgId && m.userId !== userId && m.role === 'OWNER') {
+        m.role = 'ADMIN'
+        previousOwners.push(m.userId)
+      }
     }
     org.ownerId = userId
   }
   member.role = role
+  // Admins have full control of the servers they were given, so a read-only server share becomes a full one
+  if (role === 'ADMIN') for (const s of db.serverShares || []) if (s.organizationId === orgId && s.userId === userId) s.role = 'manager'
   writeDb(db)
+  // Admins only reach servers given to them: a former owner keeps the ones they had
+  for (const id of previousOwners) giveServers(orgId, id, shareableServers(orgId).map((s) => s.id), userId)
 }
 
 // --- Plans ---

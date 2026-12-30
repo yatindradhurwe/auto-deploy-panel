@@ -10,7 +10,8 @@ import { isLocalServer } from './host.service.js'
  *
  * Levels, strongest first:
  *  - 'super'   platform super admin (console session): everything, including the panel host
- *  - 'owner'   organization OWNER/ADMIN: every project on the organization's own servers
+ *  - 'owner'   organization OWNER: every project on the organization's own servers; ADMIN: every project
+ *              on the servers given to them (a 'manager' server share)
  *  - 'manager' shared with a DEVELOPER/VIEWER: deploy, restart, logs, env, files, git for that project
  *  - 'viewer'  shared read-only: status, logs, git history
  *
@@ -40,8 +41,25 @@ export function memberRole(req) {
   return String(req.tenant?.memberRole || '').toUpperCase()
 }
 
-export function isOrgAdmin(req) {
+/** Holds the OWNER or ADMIN role: may run the team and connect servers. Says nothing about which servers they reach. */
+export function hasAdminRole(req) {
   return isSuperSession(req) || ORG_ADMIN_ROLES.includes(memberRole(req))
+}
+
+/** Sees every server of the organization: its owner. Admins only get the servers given to them. */
+export function hasAllServers(req) {
+  return isSuperSession(req) || memberRole(req) === 'OWNER'
+}
+
+/** Full control of one server: the owner, or an admin that server was given to. */
+export function administersServer(req, serverId) {
+  if (hasAllServers(req)) return true
+  return memberRole(req) === 'ADMIN' && !!serverId && serverShareRole(req.user.id, req.tenant.organizationId, serverId) === 'manager'
+}
+
+/** Owner/admin rights on the selected server. */
+export function isOrgAdmin(req) {
+  return administersServer(req, req.tenant?.server?.id)
 }
 
 /**
@@ -82,7 +100,7 @@ export function projectLevel(req, { projectPath = null, appName = null } = {}) {
   if (isSuperSession(req)) return 'super'
   const server = req.tenant?.server
   if (!server || isPlatformHost(server)) return null
-  if (ORG_ADMIN_ROLES.includes(memberRole(req))) return 'owner'
+  if (isOrgAdmin(req)) return 'owner'
   const dir = normalizeProjectPath(projectPath)
   if (!dir && !appName) return null
   const share = sharesForUser(req.user.id, req.tenant.organizationId, server.id)
@@ -107,16 +125,16 @@ export function serverShareRole(userId, organizationId, serverId) {
   return (readDb().serverShares || []).find((s) => s.userId === userId && s.organizationId === organizationId && s.serverId === serverId)?.role || null
 }
 
-/** The organization's servers this member may see: all for owners/admins, else those shared with them (whole or one project). */
+/** The organization's servers this member may see: all for the owner, else those given to them (whole or one project). */
 export function visibleServers(userId, organizationId, role, servers = getServersByOrgId(organizationId)) {
-  if (ORG_ADMIN_ROLES.includes(String(role || '').toUpperCase())) return servers
+  if (String(role || '').toUpperCase() === 'OWNER') return servers
   const ids = new Set([...(readDb().serverShares || []), ...allShares()]
     .filter((s) => s.userId === userId && s.organizationId === organizationId).map((s) => s.serverId))
   return servers.filter((s) => ids.has(s.id))
 }
 
 function requireShareableMember(req, userId) {
-  if (!isOrgAdmin(req)) throw httpError(403, 'Only organization owners and admins can manage access.')
+  if (!hasAdminRole(req)) throw httpError(403, 'Only organization owners and admins can manage access.')
   const member = getOrganizationMembers(req.tenant.organizationId).find((m) => m.userId === userId)
   if (!member) throw httpError(404, 'This person is not a member of your organization.')
   return member
@@ -127,14 +145,34 @@ export function shareableServers(organizationId) {
   return getServersByOrgId(organizationId).filter((s) => !isPlatformHost(s))
 }
 
+/** The shareable servers the caller may hand out: an admin can only pass on servers they were given. */
+export function grantableServers(req) {
+  return shareableServers(req.tenant.organizationId).filter((s) => administersServer(req, s.id))
+}
+
+/** Gives a member whole servers without further checks: a server an admin just connected, or an owner stepping down to admin. */
+export function giveServers(organizationId, userId, serverIds, grantedBy) {
+  const db = readDb()
+  db.serverShares = (db.serverShares || []).filter((s) => !(s.organizationId === organizationId && s.userId === userId && serverIds.includes(s.serverId)))
+  for (const serverId of serverIds) db.serverShares.push({ organizationId, serverId, userId, role: 'manager', grantedBy, grantedAt: new Date().toISOString() })
+  writeDb(db)
+}
+
+/** An admin keeps access to the server they just connected. */
+export function giveToCreator(req, serverId) {
+  if (!hasAllServers(req) && memberRole(req) === 'ADMIN') giveServers(req.tenant.organizationId, req.user.id, [serverId], req.user.id)
+}
+
 /** One member's access to each of the organization's servers and the projects shared with them. */
 export function memberAccess(req, userId) {
   const member = requireShareableMember(req, userId)
   const orgId = req.tenant.organizationId
   const projects = sharesForUser(userId, orgId)
   return {
-    fullAccess: ORG_ADMIN_ROLES.includes(String(member.role).toUpperCase()),
-    servers: getServersByOrgId(orgId).map((s) => ({
+    fullAccess: String(member.role).toUpperCase() === 'OWNER',
+    isAdmin: String(member.role).toUpperCase() === 'ADMIN',
+    // An admin only learns about, and hands out, the servers they were given
+    servers: getServersByOrgId(orgId).filter((s) => administersServer(req, s.id)).map((s) => ({
       id: s.id,
       name: s.name,
       address: s.ipAddress || s.hostname || '',
@@ -150,11 +188,14 @@ export function setServerShare(req, userId, serverId, role) {
   const member = requireShareableMember(req, userId)
   const orgId = req.tenant.organizationId
   const server = getServersByOrgId(orgId).find((s) => s.id === serverId)
-  if (!server) throw httpError(404, 'Server not found.')
+  if (!server || !administersServer(req, serverId)) throw httpError(404, 'Server not found.')
+  const memberIs = String(member.role).toUpperCase()
+  if (memberIs === 'ADMIN' && !hasAllServers(req)) throw httpError(403, 'Only the organization owner can change which servers an admin has.')
   if (role !== null && !SHARE_ROLES.includes(role)) throw httpError(400, 'role must be "manager", "viewer" or null.')
   if (role) {
     if (isPlatformHost(server)) throw httpError(403, 'The server this panel runs on cannot be shared.')
-    if (ORG_ADMIN_ROLES.includes(String(member.role).toUpperCase())) throw httpError(400, `${member.email} is an organization ${member.role} and already has access to every server.`)
+    if (memberIs === 'OWNER') throw httpError(400, `${member.email} is the organization owner and already has access to every server.`)
+    if (memberIs === 'ADMIN' && role !== 'manager') throw httpError(400, 'Admins have full control of the servers they are given. Change their role to Viewer for read-only access.')
   }
   const db = readDb()
   const mine = (s) => s.organizationId === orgId && s.userId === userId && s.serverId === serverId
@@ -190,7 +231,7 @@ export function grantShare(req, { projectPath, appNames = [], projectName, userI
   const orgId = req.tenant.organizationId
   const member = getOrganizationMembers(orgId).find((m) => m.userId === userId)
   if (!member) throw httpError(400, 'Projects can only be shared with members of your organization. Invite them from Team first.')
-  if (ORG_ADMIN_ROLES.includes(String(member.role).toUpperCase())) throw httpError(400, `${member.email} is an organization ${member.role} and already has full access to every project.`)
+  if (ORG_ADMIN_ROLES.includes(String(member.role).toUpperCase())) throw httpError(400, `${member.email} is an organization ${member.role} and has full control of the servers given to them. Choose their servers on the Team page.`)
   if (userId === req.user.id) throw httpError(400, 'You cannot share a project with yourself.')
 
   const db = readDb()
@@ -220,9 +261,9 @@ export function grantShare(req, { projectPath, appNames = [], projectName, userI
 }
 
 function requireOwnShare(req, shareId) {
-  if (!isOrgAdmin(req)) throw httpError(403, 'Only organization owners and admins can change project sharing.')
   const share = allShares().find((s) => s.id === shareId)
   if (!share || (share.organizationId !== req.tenant.organizationId && !isSuperSession(req))) throw httpError(404, 'Share not found.')
+  if (!administersServer(req, share.serverId)) throw httpError(403, 'Only the owner and admins of this server can change its project sharing.')
   return share
 }
 

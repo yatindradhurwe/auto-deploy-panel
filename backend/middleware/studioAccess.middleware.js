@@ -2,6 +2,7 @@ import path from 'path'
 import {
   isSuperSession,
   isOrgAdmin,
+  hasAdminRole,
   isPlatformHost,
   projectLevel,
   hasLevel,
@@ -18,7 +19,8 @@ import { sendServerNotFound } from './tenant.middleware.js'
  *  - list            any organization member (results are filtered per project in the route)
  *  - project:viewer  read-only project actions
  *  - project:manager project changes (deploy, restart, env, files, git)
- *  - org-admin       organization OWNER/ADMIN on their own servers
+ *  - org-admin       organization OWNER, or an ADMIN on a server given to them
+ *  - admin-role      any OWNER/ADMIN; the route checks which server is changed
  *  - agent-session   an AI agent session of the caller's organization, on a project they manage
  * AI provider settings (/ai/agent/settings) are intentionally absent: super admin only.
  * Organization users never reach the panel's own host.
@@ -29,7 +31,7 @@ const POLICIES = [
   [/^\/preview-(check|proxy)$/, 'list'],
   [/^\/(pm2\/logs|git\/status|git\/history)$/, 'project:viewer'],
   [/^\/(git\/(pull|push|pull-and-update|rollback)|pm2\/control|env\/(get|save)|files\/(tree|read|save|create|delete|upload)|project-settings\/(get|save|pwa-check|email-auto))$/, 'project:manager'],
-  [/^\/servers\/(test|add|update|delete)$/, 'org-admin', { needsServer: false }],
+  [/^\/servers\/(test|add|update|delete)$/, 'admin-role', { needsServer: false }],
   [/^\/(webhooks\/logs|email\/.+)$/, 'org-admin', { needsServer: false }],
   [/^\/ai\/agent\/status$/, 'list', { needsServer: false }],
   [/^\/ai\/agent\/sessions$/, 'project:manager'],
@@ -43,6 +45,7 @@ const POLICIES = [
   [/^\/(servers\/scan|terminal\/(exec|session)|nginx\/config|ssl\/(issue|certificates)|cron\/(list|save)|databases(\/[a-z-]+)?|projects\/delete|maintenance\/(health|caches|run))$/, 'org-admin']
 ]
 
+const NOT_GIVEN = 'You were not given full access to this server. Ask your organization\'s owner.'
 const deny = (res, status, error, code) => res.status(status).json({ success: false, error, ...(code ? { code } : {}) })
 
 function insideProject(dir, target) {
@@ -99,8 +102,14 @@ export function requireStudioAccess(req, res, next) {
     return next()
   }
 
+  if (policy === 'admin-role') {
+    if (!hasAdminRole(req)) return deny(res, 403, 'Only organization owners and admins can do this.')
+    req.studioAccess = { level: 'owner' }
+    return next()
+  }
+
   if (policy === 'org-admin') {
-    if (!isOrgAdmin(req)) return deny(res, 403, 'Only organization owners and admins can do this.')
+    if (!isOrgAdmin(req)) return deny(res, 403, hasAdminRole(req) ? NOT_GIVEN : 'Only organization owners and admins can do this.')
     req.studioAccess = { level: 'owner' }
     return next()
   }
@@ -166,7 +175,7 @@ export function requireDeployAccess(req, res, next) {
   if (req.path === '/deploy' && req.tenant?.serverMissing) return sendServerNotFound(res)
   if (isSuperSession(req) || DEPLOY_MEMBER_PATHS.test(req.path)) return next()
   if (!isOrgAdmin(req) && readsDomains(req) && !isPlatformHost(req.tenant?.server)) return next()
-  if (!isOrgAdmin(req)) return deny(res, 403, 'Only organization owners and admins can deploy or connect to servers.')
+  if (!isOrgAdmin(req)) return deny(res, 403, hasAdminRole(req) ? NOT_GIVEN : 'Only organization owners and admins can deploy or connect to servers.')
 
   const body = req.body || {}
   const target = body.config && typeof body.config === 'object' ? body.config : body

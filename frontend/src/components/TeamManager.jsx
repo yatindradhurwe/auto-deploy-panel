@@ -62,7 +62,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
       setNewMemberLogin(data.tempPassword ? { email: inviteForm.email.trim().toLowerCase(), tempPassword: data.tempPassword } : null)
       setShowInviteModal(false)
       // Without a server they see nothing yet: offer to share servers or single projects right away
-      if (inviteForm.role !== 'ADMIN' && !inviteForm.serverIds.length && data.member) setAccessMember({ userId: data.member.userId, fullName: inviteForm.email.trim(), email: inviteForm.email.trim() })
+      if (!inviteForm.serverIds.length && data.member) setAccessMember({ userId: data.member.userId, fullName: inviteForm.email.trim(), email: inviteForm.email.trim() })
       setInviteForm({ email: '', role: 'DEVELOPER', serverIds: [] })
       fetchMembers()
     } catch (err) {
@@ -71,6 +71,8 @@ export default function TeamManager({ apiBaseUrl = '' }) {
   }
 
   const handleRoleChange = async (userId, newRole) => {
+    const access = members.find((m) => m.userId === userId)?.access
+    if (newRole === 'ADMIN' && !window.confirm(access?.servers.length ? `Make this member an admin? They get full control of: ${access.servers.join(', ')}. They see no other server.` : 'Make this member an admin? They see no server until you choose one under Manage access.')) return
     if (newRole === 'OWNER' && !window.confirm('Make this member the owner? You will become an admin and can no longer change roles.')) return
     try {
       const token = jwtToken
@@ -187,7 +189,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
                   </td>
                   {canManage && (
                     <td className="py-4 px-6">
-                      {m.access?.fullAccess ? <span className="text-slate-400">All servers and projects</span> : (
+                      {m.access?.fullAccess ? <span className="text-slate-400">All servers and projects</span> : m.role === 'ADMIN' && !canChangeRoles ? <span className="text-slate-400">{m.access?.servers.join(', ') || 'Set by the owner'}</span> : (
                         <button onClick={() => setAccessMember(m)} title="Choose the servers and projects this member can see" className="text-left max-w-[260px] cursor-pointer group">
                           <span className={`block truncate ${m.access?.servers.length || m.access?.projects.length ? 'text-slate-200' : 'text-amber-300'}`}>
                             {[m.access?.servers.length ? `${m.access.servers.length === 1 ? 'Server' : 'Servers'}: ${m.access.servers.join(', ')}` : '', m.access?.projects.length ? `${m.access.projects.length === 1 ? 'Project' : 'Projects'}: ${m.access.projects.join(', ')}` : ''].filter(Boolean).join(' · ') || 'Nothing shared yet'}
@@ -251,20 +253,18 @@ export default function TeamManager({ apiBaseUrl = '' }) {
                   onChange={(e) => setInviteForm({ ...inviteForm, role: e.target.value })}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500"
                 >
-                  {canChangeRoles && <option value="ADMIN">ADMIN - Full Workspace Control</option>}
+                  {canChangeRoles && <option value="ADMIN">ADMIN - Full control of the servers you choose</option>}
                   <option value="DEVELOPER">DEVELOPER - Only servers and projects shared with them</option>
                   <option value="VIEWER">VIEWER - Only servers and projects shared with them</option>
                 </select>
               </div>
 
-              {inviteForm.role === 'ADMIN' ? (
-                <p className="text-slate-400">Admins see every server and project.</p>
-              ) : servers.length === 0 ? (
+              {servers.length === 0 ? (
                 <p className="text-slate-400">Your organization has no servers that can be shared yet. The server this panel runs on can't be shared; connect another server first.</p>
               ) : (
                 <fieldset>
                   <div className="flex items-center justify-between mb-1">
-                    <legend className="text-slate-300 font-semibold">{inviteForm.role === 'VIEWER' ? 'View access to servers' : 'Full access to servers'}{inviteForm.serverIds.length ? ` (${inviteForm.serverIds.length} selected)` : ''}</legend>
+                    <legend className="text-slate-300 font-semibold">{inviteForm.role === 'VIEWER' ? 'View access to servers' : inviteForm.role === 'ADMIN' ? 'Full control of servers' : 'Full access to servers'}{inviteForm.serverIds.length ? ` (${inviteForm.serverIds.length} selected)` : ''}</legend>
                     {servers.length > 1 && (
                       <button
                         type="button"
@@ -292,7 +292,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
                     ))}
                   </div>
                   <p className="mt-1.5 text-slate-500">
-                    {inviteForm.role === 'VIEWER' ? 'Status, logs and git history of every project on the selected servers.' : 'Update, restart, logs, env, files and git for every project on the selected servers.'} To share single projects instead, leave this empty and choose them next.
+                    {inviteForm.role === 'ADMIN' ? 'Deploy, terminal, databases, domains, email and every project, only on the selected servers. They see no other server.' : <>{inviteForm.role === 'VIEWER' ? 'Status, logs and git history of every project on the selected servers.' : 'Update, restart, logs, env, files and git for every project on the selected servers.'} To share single projects instead, leave this empty and choose them next.</>}
                   </p>
                 </fieldset>
               )}

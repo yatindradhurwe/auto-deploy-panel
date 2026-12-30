@@ -108,16 +108,17 @@ export default function DnsProviderPanel({ apiBaseUrl = '' }) {
             <button onClick={refresh} disabled={!!busy} className={`${btn} bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 px-3 py-2`} title="Re-read the domains in the account">
               <RefreshCw className={`w-3.5 h-3.5 ${busy === 'refresh' ? 'animate-spin' : ''}`} /> Domains
             </button>
-            <button onClick={disconnect} disabled={!!busy} className={`${btn} bg-slate-800 hover:bg-rose-900/60 text-slate-200 border border-white/10 px-3 py-2`}>
+            {conn.canConnect !== false && <button onClick={disconnect} disabled={!!busy} className={`${btn} bg-slate-800 hover:bg-rose-900/60 text-slate-200 border border-white/10 px-3 py-2`}>
               <Unplug className="w-3.5 h-3.5" /> Disconnect
-            </button>
+            </button>}
           </div>
         )}
       </div>
 
       {loadError && <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-300">{loadError}</div>}
 
-      {conn && !conn.connected && (
+      {conn && !conn.connected && conn.canConnect === false && <p className="text-slate-400">Only the organization's owner can connect it.</p>}
+      {conn && !conn.connected && conn.canConnect !== false && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-3">
             <div className="flex rounded-xl bg-slate-950 border border-white/10 p-1 w-fit">

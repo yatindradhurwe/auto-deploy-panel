@@ -58,7 +58,7 @@ const audit = (req, action, resourceId, details = {}) => recordAuditLog({
 })
 
 function requireOrgAdmin(req) {
-  if (!isOrgAdmin(req)) throw httpError(403, 'Only organization owners and admins can manage project sharing.')
+  if (!isOrgAdmin(req)) throw httpError(403, 'Only the owner and admins of this server can manage project sharing.')
 }
 
 /**

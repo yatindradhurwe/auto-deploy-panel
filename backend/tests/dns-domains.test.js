@@ -16,6 +16,7 @@ const zoneStatus = { 'foreign.in': 403, 'busy.com': 429 }
 globalThis.fetch = async (url) => {
   if (down) throw new Error('offline')
   if (url.endsWith('/portfolio')) { listed++; return new Response(JSON.stringify(portfolio)) }
+  if (url.endsWith('/zones/good.com')) return new Response(JSON.stringify([{ name: 'shop', type: 'A', records: [{ content: '192.0.2.1' }] }]))
   return new Response('[]', { status: zoneStatus[url.split('/').pop()] || 200 })
 }
 const p = await import('../services/dns-provider.service.js')
@@ -49,6 +50,14 @@ await test('the list refreshes by itself when it is old, and survives an outage'
   const kept = await p.currentConnection('o')
   assert.ok(kept.zones.includes('new.com') && /Could not reach/.test(kept.refreshError))
   assert.strictEqual((await p.currentConnection('nobody')).connected, false)
+})
+
+await test('a domain used by a server the caller was not given cannot be taken over', async () => {
+  down = false
+  const point = (opts) => p.pointHost('o', 'shop.good.com', '192.0.2.2', opts)
+  await assert.rejects(point({ replace: true, protectedIps: ['192.0.2.1'] }), { status: 403 })
+  await assert.rejects(point({}), { status: 409 })
+  assert.strictEqual((await point({ replace: true })).action, 'updated')
 })
 
 process.exit(0)

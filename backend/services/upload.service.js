@@ -258,7 +258,7 @@ export const redactUrl = (text) => String(text).replace(/(https:\/\/)[^@\s/]+@/g
 const readUrl = (url, token) => withGithubToken(url.replace(/^git@github\.com:/i, 'https://github.com/'), token)
 
 // With a user's token in the URL, keep git from saving that token to this server's shared credential store
-const gitAuthArgs = (token) => (token ? ['-c', 'credential.helper='] : [])
+export const gitAuthArgs = (token) => (token ? ['-c', 'credential.helper='] : [])
 
 const NO_ACCESS = /Authentication failed|could not read Username|repository .*not found|403/i
 const noAccessMessage = (token) => token

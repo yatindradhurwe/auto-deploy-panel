@@ -14,7 +14,7 @@ import {
 import { isSystemAdminUser } from '../config/secrets.js'
 import { checkEntitlement } from '../services/subscription.service.js'
 import { generateTempPassword, setOrganizationMemberRole } from '../services/admin.service.js'
-import { removeSharesForMember, memberAccess, setServerShare, shareableServers, isOrgAdmin } from '../services/project-access.service.js'
+import { removeSharesForMember, memberAccess, setServerShare, grantableServers, hasAdminRole, hasAllServers, visibleServers } from '../services/project-access.service.js'
 
 const INVITE_ROLES = ['ADMIN', 'DEVELOPER', 'VIEWER']
 
@@ -29,21 +29,21 @@ const router = express.Router()
 router.get('/members', authenticateToken, requireTenant, (req, res) => {
   try {
     const members = getOrganizationMembers(req.tenant.organizationId)
-    if (!isOrgAdmin(req)) return res.json({ members, canManage: false, canChangeRoles: false })
+    if (!hasAdminRole(req)) return res.json({ members, canManage: false, canChangeRoles: false })
     // What each member can reach, summarised for the list
     const withAccess = members.map(m => {
       const { fullAccess, servers } = memberAccess(req, m.userId)
       const whole = servers.filter(s => s.role)
       return { ...m, access: { fullAccess, servers: whole.map(s => s.name), projects: servers.filter(s => !s.role).flatMap(s => s.projects.map(p => p.projectName)) } }
     })
-    res.json({ members: withAccess, canManage: true, canChangeRoles: isOwner(req), servers: shareableServers(req.tenant.organizationId).map(s => ({ id: s.id, name: s.name, address: s.ipAddress || s.hostname || '' })) })
+    res.json({ members: withAccess, canManage: true, canChangeRoles: isOwner(req), servers: grantableServers(req).map(s => ({ id: s.id, name: s.name, address: s.ipAddress || s.hostname || '' })) })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
 })
 
 /**
- * POST /api/team/invite { email, role, serverIds? } — serverIds: servers a developer or viewer gets as a whole
+ * POST /api/team/invite { email, role, serverIds? } — serverIds: servers they get as a whole (an admin gets full control of them)
  */
 router.post('/invite', authenticateToken, requireTenant, requireRole(['OWNER', 'ADMIN']), (req, res) => {
   try {
@@ -66,9 +66,9 @@ router.post('/invite', authenticateToken, requireTenant, requireRole(['OWNER', '
       return res.status(409).json({ error: `${cleanEmail} is already a member of your organization.` })
     }
 
-    // Checked before the account is created, so a bad choice changes nothing. Admins already see every server
-    const serverIds = role === 'ADMIN' ? [] : [...new Set(Array.isArray(req.body.serverIds) ? req.body.serverIds.map(String) : [])]
-    const shareable = shareableServers(req.tenant.organizationId)
+    // Checked before the account is created, so a bad choice changes nothing
+    const serverIds = [...new Set(Array.isArray(req.body.serverIds) ? req.body.serverIds.map(String) : [])]
+    const shareable = grantableServers(req)
     if (serverIds.some(id => !shareable.some(s => s.id === id))) {
       return res.status(400).json({ error: 'One of the selected servers was not found or cannot be shared. Refresh the page and choose again.' })
     }
@@ -215,7 +215,12 @@ router.delete('/members/:userId', authenticateToken, requireTenant, requireRole(
  */
 router.get('/audit-logs', authenticateToken, requireTenant, (req, res) => {
   try {
-    const logs = getAuditLogsByOrgId(req.tenant.organizationId)
+    let logs = getAuditLogsByOrgId(req.tenant.organizationId)
+    // Others than the owner see their own actions and those on servers they were given
+    if (!hasAllServers(req) && !isSystemAdminUser(req.user)) {
+      const mine = new Set(visibleServers(req.user.id, req.tenant.organizationId, req.tenant.memberRole).map(s => s.id))
+      logs = logs.filter(l => l.userId === req.user.id || mine.has(l.details?.serverId) || (l.resourceType === 'server' && mine.has(l.resourceId)))
+    }
     res.json({ logs })
   } catch (err) {
     res.status(500).json({ error: err.message })

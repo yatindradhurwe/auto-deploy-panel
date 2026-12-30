@@ -5,7 +5,7 @@ import { getHost } from '../services/host.service.js'
 import { initUpload, appendChunk, completeUpload, analyzeGitRepo, listGitBranches } from '../services/upload.service.js'
 import { diagnoseDeploymentError, executeSshPatch } from '../services/ai.service.js'
 import { recordTemplateDeploy } from '../services/template.service.js'
-import { isSuperSession, isOrgAdmin } from '../services/project-access.service.js'
+import { isSuperSession, isOrgAdmin, hasAllServers, administersServer } from '../services/project-access.service.js'
 import { belongsToServer } from '../services/server-scope.service.js'
 import { checkEntitlement } from '../services/subscription.service.js'
 import { inspectExternalPostgres } from '../services/database.service.js'
@@ -246,7 +246,7 @@ router.post('/ai-execute-fix', async (req, res) => {
   }
 })
 
-import { getUserSettings, saveUserSettings, createProject, saveProjectAutoUpdateConfig, getProjectAutoUpdateConfig, getProjectsByOrgId } from '../services/db.service.js'
+import { getUserSettings, saveUserSettings, createProject, saveProjectAutoUpdateConfig, getProjectAutoUpdateConfig, getProjectsByOrgId, getServersByOrgId } from '../services/db.service.js'
 
 /**
  * GET /api/deploy/get-github-token → whether a GitHub token is saved (the token itself never goes back to the browser)
@@ -389,16 +389,26 @@ const dnsHandler = (fn) => async (req, res) => {
 router.get('/dns', dnsHandler(async (req, orgId) => {
   const connection = req.query.saved ? dnsProvider.savedConnection(orgId) : await dnsProvider.currentConnection(orgId)
   const canManage = isOrgAdmin(req)
+  const canConnect = hasAllServers(req)
   if (!canManage) delete connection.tokenHint
-  return { connection: { ...connection, canManage } }
+  return { connection: { ...connection, canManage, canConnect } }
 }))
 
+// The DNS account serves every server of the organization, so only the owner changes it
+const requireDnsOwner = (req) => { if (!hasAllServers(req)) throw Object.assign(new Error('Only the organization owner can connect or disconnect the DNS provider.'), { status: 403 }) }
+/** Addresses of the organization's servers the caller was not given: their sites' domains can't be taken over. */
+const protectedIps = (req, orgId) => (hasAllServers(req) ? [] : getServersByOrgId(orgId).filter(s => !administersServer(req, s.id)).map(s => s.ipAddress).filter(Boolean))
+
 router.post('/dns/connect', dnsHandler(async (req, orgId) => {
+  requireDnsOwner(req)
   const connection = await dnsProvider.connect(orgId, req.body || {}, req.user?.id)
   return { connection, message: `${connection.label} connected — ${connection.zones.length} domain(s) available.` }
 }))
 
-router.post('/dns/disconnect', dnsHandler(async (req, orgId) => ({ connection: dnsProvider.disconnect(orgId), message: 'DNS provider disconnected. Existing DNS records were not changed.' })))
+router.post('/dns/disconnect', dnsHandler(async (req, orgId) => {
+  requireDnsOwner(req)
+  return { connection: dnsProvider.disconnect(orgId), message: 'DNS provider disconnected. Existing DNS records were not changed.' }
+}))
 
 router.post('/dns/refresh', dnsHandler(async (req, orgId) => {
   await dnsProvider.listZones(orgId, { refresh: true })
@@ -429,7 +439,7 @@ router.post('/dns/check', dnsHandler(async (req, orgId) => {
 
 /** POST /dns/point { domain, replace } → A record of an existing domain set to this server (no deploy). */
 router.post('/dns/point', dnsHandler(async (req, orgId) => {
-  const result = await dnsProvider.pointHost(orgId, dnsDomain(req), await serverIpv4(req), { replace: req.body?.replace === true })
+  const result = await dnsProvider.pointHost(orgId, dnsDomain(req), await serverIpv4(req), { replace: req.body?.replace === true, protectedIps: protectedIps(req, orgId) })
   return { result, message: result.detail }
 }))
 
@@ -477,7 +487,8 @@ router.post('/deploy', async (req, res) => {
   }
 
   try {
-    const pointDomain = cfg.autoDns ? (ip) => dnsProvider.pointHost(orgId, cfg.domain, ip, { replace: cfg.replaceDomain }) : null
+    const keepIps = protectedIps(req, orgId)
+    const pointDomain = cfg.autoDns ? (ip) => dnsProvider.pointHost(orgId, cfg.domain, ip, { replace: cfg.replaceDomain, protectedIps: keepIps }) : null
     const result = await runDeployPipeline(cfg, emit, { host: getHost(req.tenant?.server || null), pointDomain })
     session.status = result.success ? 'success' : 'failed'
     if (result.success) {

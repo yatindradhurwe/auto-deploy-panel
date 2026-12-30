@@ -2,7 +2,7 @@ import fs from 'fs'
 import path from 'path'
 import crypto from 'crypto'
 import { analyzeProject, manifestPaths } from './detector.service.js'
-import { getReadyUpload, validateGitUrl, withGithubToken, redactUrl } from './upload.service.js'
+import { getReadyUpload, validateGitUrl, withGithubToken, redactUrl, gitAuthArgs } from './upload.service.js'
 import { templateDeploySource } from './template.service.js'
 import { findMysqlAdmin, checkDbPassword, RESERVED_DB_USERS, migrateExternalPostgres, shareDatabase } from './database.service.js'
 import { migrateSupabaseStorage, publicBucketLocations, supabaseProjectUrl } from './supabase-storage.service.js'
@@ -499,7 +499,7 @@ if [ -d ${q(dir)}/.git ]; then
 else
   if [ -e ${q(dir)} ]; then echo "Keeping the existing folder as ${backup}"; mv ${q(dir)} ${q(backup)}; fi
   mkdir -p /var/www
-  git -c protocol.ext.allow=never clone --branch ${q(cfg.source.branch)} ${q(url)} ${q(dir)}
+  git ${gitAuthArgs(cfg.githubToken).join(' ')} -c protocol.ext.allow=never clone --branch ${q(cfg.source.branch)} ${q(url)} ${q(dir)}
   git -C ${q(dir)} remote set-url origin ${q(cleanUrl)}
   if [ -f ${q(backup)}/.env ] && [ ! -f ${q(dir)}/.env ]; then cp ${q(backup)}/.env ${q(dir)}/.env; echo "Kept the previous .env"; fi
 fi

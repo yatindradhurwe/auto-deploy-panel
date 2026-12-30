@@ -787,7 +787,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
       </div>
 
       {dnsConn?.canManage === false && (
-        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">You can look up branches and domains here, but only your organization's owner or an admin can deploy.</div>
+        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">You can look up branches and domains here, but only the owner or an admin of this server can deploy.</div>
       )}
       {error && (
         <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-sm flex gap-2">
@@ -1003,7 +1003,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
               </details>
             )}
 
-            {dnsConn && !dnsConn.connected && dnsConn.canManage !== false && (
+            {dnsConn && !dnsConn.connected && dnsConn.canConnect !== false && (
               <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-slate-300"><Globe className="inline w-3.5 h-3.5 mr-1 text-cyan-400" />Connect your DNS provider to pick a subdomain and have its DNS record added automatically.</span>

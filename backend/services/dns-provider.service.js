@@ -341,12 +341,13 @@ export async function inspectHost(orgId, domain, ipv4 = null) {
  * to the old host).
  * Returns { zone, action: 'added'|'updated'|'ok', detail }
  */
-export async function pointHost(orgId, domain, ipv4, { replace = false } = {}) {
+export async function pointHost(orgId, domain, ipv4, { replace = false, protectedIps = [] } = {}) {
   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(String(ipv4 || ''))) throw httpError(400, `Could not determine the server's public IPv4 address (got "${ipv4 || 'nothing'}").`)
   const { conn, api, zone, name } = await locate(orgId, domain)
   const now = await inspectHost(orgId, domain, ipv4)
   const label = PROVIDERS[conn.provider].label
   if (now.status === 'here') return { zone, provider: label, action: 'ok', detail: now.detail }
+  if (now.a.some(ip => protectedIps.includes(ip))) throw httpError(403, `${domain} is used by another server of your organization that you don't have access to. Choose another subdomain.`)
   if (now.status === 'taken' && !replace) {
     throw httpError(409, `${now.detail} Choose another subdomain, or tick "Replace an existing site" to point it at this server.`)
   }

@@ -61,6 +61,41 @@ await test('a new member sees no servers; the owner sees all of them', async () 
   assert.match(r.body.error, /shared with you yet/)
 })
 
+await test('an admin reaches only the servers given to them', async () => {
+  const give = (who, serverId, role = 'manager', to = 'adm') => call(who, 'PUT', `/team/members/${to}/servers/${serverId}`, { body: { role } })
+  const act = (url, server, body = { projectPath: '/var/www/shop' }) => call('adm', 'POST', url, { server, body })
+  assert.deepStrictEqual(await seen('adm'), [], 'nothing until a server is given')
+  assert.strictEqual((await call('adm', 'POST', '/studio/terminal/exec', { body: {} })).status, 403)
+  assert.strictEqual((await give('adm', 'srv-a')).status, 404, 'an admin cannot give themselves a server')
+  assert.strictEqual((await give('boss', 'srv-b', 'viewer')).status, 400)
+  assert.strictEqual((await give('boss', 'srv-b')).status, 200)
+  assert.deepStrictEqual(await seen('adm'), ['srv-b'])
+  assert.deepStrictEqual((await call('adm', 'GET', '/auth/me')).body.servers.map((s) => s.id), ['srv-b'])
+  for (const url of ['/studio/terminal/exec', '/studio/databases', '/studio/env/get', '/studio/email/accounts/create']) {
+    const ok = await act(url, 'srv-b')
+    assert.deepStrictEqual([ok.status, ok.body.level], [200, 'owner'], url)
+    const other = await act(url, 'srv-a')
+    assert.ok(other.status >= 403 && other.body.level === undefined, `${url} on another server: ${other.status}`)
+  }
+  assert.strictEqual((await act('/deploy/deploy', 'srv-a', {})).status, 404)
+  // Other servers stay out of reach through the team, removal and DNS too
+  assert.strictEqual((await call('adm', 'DELETE', '/agent/servers/srv-a')).status, 404)
+  assert.ok(readDb().servers['srv-a'])
+  assert.strictEqual((await give('adm', 'srv-a', 'manager', 'dev')).status, 404)
+  assert.strictEqual((await give('adm', 'srv-b', null, 'adm')).status, 403)
+  const team = (await call('adm', 'GET', '/team/members')).body
+  assert.deepStrictEqual(team.servers.map((s) => s.id), ['srv-b'])
+  assert.deepStrictEqual((await call('adm', 'GET', '/team/members/dev/access')).body.servers.map((s) => s.id), ['srv-b'])
+  assert.strictEqual((await call('adm', 'POST', '/team/invite', { body: { email: 'x@example.com', role: 'DEVELOPER', serverIds: ['srv-a'] } })).status, 400)
+  assert.strictEqual((await call('adm', 'POST', '/deploy/dns/disconnect', { body: {} })).status, 403)
+  const logs = (await call('adm', 'GET', '/team/audit-logs')).body.logs
+  assert.ok(logs.every((l) => l.userId === 'adm' || l.resourceId === 'srv-b'), 'no activity of other servers')
+  // The owner is not limited, and taking the server away ends it
+  assert.deepStrictEqual(await seen('boss'), ['srv-a', 'srv-b', 'srv-c'])
+  await give('boss', 'srv-b', null)
+  assert.deepStrictEqual(await seen('adm'), [])
+})
+
 await test('sessions never carry server credentials, and only visible servers', async () => {
   const dev = await call('dev', 'GET', '/auth/me')
   const boss = await call('boss', 'GET', '/auth/me')
@@ -149,6 +184,7 @@ await test('only the owner changes roles, and admins have no way around it', asy
   assert.strictEqual((await setRole('boss', 'adm', 'OWNER')).status, 200)
   assert.deepStrictEqual([roleOf('adm'), roleOf('boss'), readDb().organizations['org-t'].ownerId], ['OWNER', 'ADMIN', 'adm'])
   assert.strictEqual((await setRole('boss', 'dev', 'ADMIN')).status, 403, 'the previous owner is an admin now')
+  assert.deepStrictEqual(await seen('boss'), ['srv-a', 'srv-b', 'srv-c'], 'and keeps their servers')
   assert.strictEqual((await setRole('adm', 'boss', 'OWNER')).status, 200)
 })
 
@@ -157,7 +193,7 @@ await test('access ends when it is taken away or the member is removed', async (
   assert.deepStrictEqual(await seen('dev'), ['srv-c'])
   await share('srv-a', 'manager')
   await call('boss', 'DELETE', '/team/members/dev')
-  assert.deepStrictEqual([readDb().serverShares.length, (readDb().projectShares || []).length], [0, 0])
+  assert.deepStrictEqual([...readDb().serverShares, ...(readDb().projectShares || [])].filter((s) => s.userId === 'dev'), [])
 })
 
 await test('an invite can give several whole servers at once', async () => {
@@ -170,7 +206,7 @@ await test('an invite can give several whole servers at once', async () => {
   assert.strictEqual(d.status, 200, d.text)
   assert.deepStrictEqual(sharesOf(d), ['srv-a:manager', 'srv-c:manager'])
   assert.deepStrictEqual(sharesOf(await invite('v2@example.com', 'VIEWER', ['srv-b'])), ['srv-b:viewer'])
-  assert.deepStrictEqual(sharesOf(await invite('a2@example.com', 'ADMIN', ['srv-b'])), [])
+  assert.deepStrictEqual(sharesOf(await invite('a2@example.com', 'ADMIN', ['srv-b'])), ['srv-b:manager'])
   assert.deepStrictEqual((await call('boss', 'GET', '/team/members')).body.servers.map((s) => s.id), ['srv-a', 'srv-b', 'srv-c'])
 })
 

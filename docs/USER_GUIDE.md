@@ -31,15 +31,15 @@ Each server shows live status — **online** with CPU, RAM, disk and running app
 bash and standard Linux tools. For full functionality: Node.js + PM2 (running apps), nginx (domains), certbot (HTTPS), Git, and the database CLIs your apps use. Missing tools are reported clearly when a feature needs them.
 
 ## Team access
-Owners and admins see every server. **Developers** and **viewers** only see what is shared with them. When inviting someone, tick one or more servers under the role to give them every project there (developers as Manager, viewers as Viewer). To change it later, in **Team Members → Manage access**, choose for each server:
+The **owner** sees every server. **Admins** have full control (deploys, terminal, databases, domains, email) of the servers given to them and see no other server; a server an admin connects is theirs too. **Developers** and **viewers** only see what is shared with them. When inviting someone, tick one or more servers under the role to give them those servers (admins with full control, developers as Manager, viewers as Viewer). To change it later, in **Team Members → Manage access**, choose for each server:
 - **Whole server** — every project on it, including projects added later, as **Manager** (deploy updates, restart, logs, env, files, git) or **Viewer** (status, logs, git history).
 - **Only some projects** — open **Choose projects** and set Manager or Viewer per project. The member sees that server with only those projects.
 
 Any connected server can be shared except the one the panel itself runs on.
 
-Only the owner can change roles, invite admins or remove admins. Making someone else the owner turns the current owner into an admin.
+Only the owner can change roles, invite or remove admins, choose an admin's servers, or connect and disconnect the DNS provider. Admins can share only their own servers with developers and viewers. Making someone else the owner turns the current owner into an admin who keeps the servers they had. The audit log shows the owner everything, and others their own actions and those on their servers.
 
-Connecting servers, new deployments, terminal, databases, nginx, SSL and cron stay with owners and admins. Members with a server or project shared with them can look up repository branches and see the organization's domains on the Deploy page, but cannot deploy or change DNS.
+Connecting servers, new deployments, terminal, databases, nginx, SSL and cron stay with the owner and the server's admins. Members with a server or project shared with them can look up repository branches and see the organization's domains on the Deploy page, but cannot deploy or change DNS.
 
 ## Projects hub
 Lists the projects found on the selected server: folders in `/var/www` and `/home/*/htdocs`, apps running under PM2, and the domains nginx serves for them. Projects deployed through the panel appear with their recorded name and domain. Open a project to enter its studio.

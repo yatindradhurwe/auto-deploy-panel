@@ -102,9 +102,11 @@ function DnsProvider({ m }) {
           <p className="text-sm text-gm-sub break-words">Domains in this account: {dnsConn.zones.join(', ') || 'none'}</p>
           <div className="flex flex-wrap gap-2">
             <Btn kind="primary" onClick={m.autoDnsAll} disabled={!!dnsBusy}>{dnsBusy === 'all' && <Loader2 className="w-4 h-4 animate-spin" />} Set up email DNS for all domains</Btn>
-            <Btn kind="text" onClick={m.disconnectDns} disabled={!!dnsBusy}>Disconnect</Btn>
+            {dnsConn.canConnect !== false && <Btn kind="text" onClick={m.disconnectDns} disabled={!!dnsBusy}>Disconnect</Btn>}
           </div>
         </>
+      ) : dnsConn?.canConnect === false ? (
+        <p className="text-sm text-gm-sub">Only the organization's owner can connect a DNS provider.</p>
       ) : (
         <form onSubmit={m.connectDns} className="space-y-3">
           <p className="text-sm text-gm-sub">Connect once and the panel sets up email DNS for all your domains by itself. Where are your domains managed?</p>

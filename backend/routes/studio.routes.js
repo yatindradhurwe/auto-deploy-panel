@@ -11,7 +11,7 @@ import { assertEntitlement } from '../services/subscription.service.js'
 import { issueTerminalTicket } from '../services/terminal.service.js'
 import { updateProject, deleteProject } from '../services/project-ops.service.js'
 import { validateResourceOwnership } from '../middleware/tenant.middleware.js'
-import { filterProjectsForUser, sharesForUser, projectLevel, hasLevel, isSuperSession, visibleServers, serverShareRole } from '../services/project-access.service.js'
+import { filterProjectsForUser, sharesForUser, projectLevel, hasLevel, isSuperSession, visibleServers, serverShareRole, administersServer, giveToCreator, hasAllServers } from '../services/project-access.service.js'
 import { loadSettings, saveSection, checkPwa } from '../services/project-settings.service.js'
 import { fetchPreview, frameBlockReason, injectBaseHref, escapeHtml } from '../services/preview-proxy.service.js'
 import {
@@ -295,6 +295,7 @@ router.post('/servers/add', withHost(async (req, res) => {
     os: info.os,
     status: 'online'
   })
+  giveToCreator(req, created.id)
   res.json({ success: true, message: `Connected to ${created.name} (${info.os}).`, server: { ...publicServer(created), ...info } })
 }))
 
@@ -303,7 +304,7 @@ router.post('/servers/add', withHost(async (req, res) => {
  */
 router.post('/servers/update', withHost(async (req, res) => {
   const server = getServerById(req.body.serverId || req.body.id)
-  if (!server || !validateResourceOwnership(server, req)) throw Object.assign(new Error('Server not found.'), { status: 404 })
+  if (!server || !validateResourceOwnership(server, req) || !administersServer(req, server.id)) throw Object.assign(new Error('Server not found.'), { status: 404 })
   const input = serverInput({ ...server, ...req.body, password: req.body.password || server.password, sshKey: req.body.sshKey || server.sshKey })
   if (isLocalServer(input) && !isSuperAdminUser(req)) throw Object.assign(new Error('This address is the platform host and cannot be used as your server.'), { status: 403 })
   if (req.body.password || req.body.sshKey || input.ipAddress !== server.ipAddress || input.port !== Number(server.port || 22) || input.username !== server.username) {
@@ -320,7 +321,7 @@ router.post('/servers/update', withHost(async (req, res) => {
  */
 router.post('/servers/delete', withHost(async (req, res) => {
   const server = getServerById(req.body.serverId || req.body.id)
-  if (!server || !validateResourceOwnership(server, req)) throw Object.assign(new Error('Server not found.'), { status: 404 })
+  if (!server || !validateResourceOwnership(server, req) || !administersServer(req, server.id)) throw Object.assign(new Error('Server not found.'), { status: 404 })
   if (isLocalServer(server)) throw Object.assign(new Error('This is the server the panel itself runs on; it cannot be removed.'), { status: 400 })
   deleteServer(server.id)
   forgetHost(server.id)
@@ -1409,22 +1410,33 @@ router.post('/email/domains', mailHandler(async (req, orgId) =>
 router.post('/email/domains/update', mailHandler(async (req, orgId) =>
   ({ domain: await mail.updateDomain(req.body.domain, req.body, orgId), message: 'Domain updated.' })))
 
-router.post('/email/domains/move', mailHandler((req, orgId) => mail.moveDomain(req.body.domain, String(req.body.serverId || ''), orgId)))
+router.post('/email/domains/move', mailHandler((req, orgId) => {
+  const serverId = String(req.body.serverId || '')
+  if (!administersServer(req, serverId)) throw Object.assign(new Error('Choose one of the servers you have access to.'), { status: 403 })
+  return mail.moveDomain(req.body.domain, serverId, orgId)
+}))
 
 router.post('/email/domains/delete', mailHandler((req, orgId) => mail.removeDomain(req.body.domain, orgId)))
 
 router.get('/email/domains/dns', mailHandler((req, orgId) => mail.getDnsRecords(req.query.domain, orgId)))
 
 // Connect a DNS provider once; the panel then publishes every mail domain's records itself
-router.get('/email/dns-provider', mailHandler(async (req, orgId) => ({ connection: dnsProvider.publicConnection(orgId) })))
+router.get('/email/dns-provider', mailHandler(async (req, orgId) => ({ connection: { ...dnsProvider.publicConnection(orgId), canConnect: hasAllServers(req) } })))
+
+// The DNS account serves every server of the organization, so only the owner changes it
+const requireDnsOwner = (req) => { if (!hasAllServers(req)) throw Object.assign(new Error('Only the organization owner can connect or disconnect the DNS provider.'), { status: 403 }) }
 
 router.post('/email/dns-provider/connect', mailHandler(async (req, orgId) => {
+  requireDnsOwner(req)
   const connection = await dnsProvider.connect(orgId, req.body || {}, req.user?.id)
   const domains = await mail.autoConfigureAllDns(orgId)
   return { connection, domains, message: `${connection.label} connected. Email DNS set up for ${domains.filter(d => !d.error).length} of ${domains.length} domain(s).` }
 }))
 
-router.post('/email/dns-provider/disconnect', mailHandler(async (req, orgId) => ({ connection: dnsProvider.disconnect(orgId), message: 'DNS provider disconnected. Existing DNS records were not changed.' })))
+router.post('/email/dns-provider/disconnect', mailHandler(async (req, orgId) => {
+  requireDnsOwner(req)
+  return { connection: dnsProvider.disconnect(orgId), message: 'DNS provider disconnected. Existing DNS records were not changed.' }
+}))
 
 router.post('/email/domains/auto-dns', mailHandler(async (req, orgId) =>
   ({ result: await mail.autoConfigureDns(String(req.body.domain || ''), orgId, { takeOverMx: !!req.body.takeOverMx }) })))
