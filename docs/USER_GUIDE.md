@@ -118,6 +118,8 @@ Available from the dashboard and inside each project's studio. The panel finds d
 
 Owners and admins see only their own organization's mailboxes. Only super admins see everyone's.
 
+Tabs across the top: **Webmail**, **Mailboxes**, **Domains & DNS**, **Delivery log** and **Mail app settings**.
+
 - **Mailboxes** — create `you@yourdomain.com` with a password and quota; edit, suspend or delete (stored mail is archived, not erased). **Mail app settings** shows the IMAP / POP3 / SMTP settings for Outlook, Apple Mail, phones and apps.
 - **Webmail** — opens on your inbox, laid out like a familiar mail app: folders on the left, search on top, and your mailboxes under the round button at the top right. Star, select, delete or mark several messages; reply, reply all or forward (attachments included). Compose opens in the corner, so you can keep reading while you write. Unsent messages are not saved as drafts. Colours follow the panel's light/dark switch.
 - **Domains & DNS** — the MX, SPF, DKIM, DMARC, A and PTR records each domain needs, checked live against public DNS; an optional catch-all address per domain.

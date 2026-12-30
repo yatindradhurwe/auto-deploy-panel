@@ -14,9 +14,22 @@ const Page = ({ title, subtitle, action, children }) => (
 
 const STATUS = { active: ['ok', 'Active'], suspended: ['plain', 'Suspended'], needs_password: ['warn', 'Needs a password'] }
 
+function ServerStatus({ m }) {
+  const s = m.status
+  if (!s) return null
+  return (
+    <Card className="px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+      <span className={`font-medium flex items-center gap-2 ${m.serverReady ? 'text-gm-ok' : 'text-gm-warn'}`}>{m.serverReady ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}{m.serverReady ? 'Mail server running' : 'Mail server needs attention'}</span>
+      {Object.entries(s.services).map(([name, up]) => <span key={name} className="flex items-center gap-1.5 text-gm-sub"><span className={`w-2 h-2 rounded-full ${up ? 'bg-gm-ok' : 'bg-gm-danger'}`} />{name}{up ? '' : ' stopped'}</span>)}
+      <span className="text-gm-sub break-all">Host {s.mailHost} · HELO {s.heloHost} · IP {s.publicIp}</span>
+    </Card>
+  )
+}
+
 export function Mailboxes({ m }) {
   return (
     <Page title="Mailboxes" subtitle="Email addresses on this mail server." action={<Btn kind="primary" onClick={() => m.setShowCreate(true)}><Plus className="w-4 h-4" /> New mailbox</Btn>}>
+      <ServerStatus m={m} />
       <Card className="divide-y divide-gm-line overflow-hidden">
         {m.accounts.length === 0 && <div className="p-10 text-center text-sm text-gm-sub">{m.loading ? 'Loading…' : 'No mailboxes yet. Create one, for example info@yourdomain.com.'}</div>}
         {m.accounts.map((acc) => {

@@ -15,7 +15,8 @@ const FOLDERS = [
   { id: 'junk', label: 'Spam', icon: AlertOctagon },
   { id: 'trash', label: 'Trash', icon: Trash2 }
 ]
-const ADMIN_PAGES = [
+const TABS = [
+  { id: 'webmail', label: 'Webmail', icon: Inbox },
   { id: 'mailboxes', label: 'Mailboxes', icon: Users },
   { id: 'domains', label: 'Domains & DNS', icon: Globe },
   { id: 'log', label: 'Delivery log', icon: Activity },
@@ -523,7 +524,7 @@ export default function EmailManager() {
   const folderLabel = FOLDERS.find((f) => f.id === folder)?.label
 
   const m = {
-    accounts, activeAccounts, domains, clientConfig, loading, copied, copy, showPassword, setShowPassword, generatePassword,
+    status, serverReady, accounts, activeAccounts, domains, clientConfig, loading, copied, copy, showPassword, setShowPassword, generatePassword,
     setShowCreate, startEdit, toggleSuspend, handleDelete, openMailbox,
     newDomain, setNewDomain, handleAddDomain, handleRemoveDomain, handleCatchAll, dnsDomain, dnsInfo, dnsLoading, openDns,
     dnsConn, dnsForm, setDnsForm, dnsBusy, dnsRun, connectDns, disconnectDns, autoDnsAll, autoDnsOne,
@@ -543,7 +544,7 @@ export default function EmailManager() {
     <div className="gm font-gm bg-gm-bg rounded-2xl border border-gm-line overflow-hidden relative flex flex-col h-[calc(100dvh-90px)] min-h-[520px]">
       {/* Top bar: menu, search, mailbox switcher */}
       <header className="h-16 px-2 sm:px-4 flex items-center gap-2 shrink-0">
-        <IconBtn label="Folders" className="lg:hidden" onClick={() => setNavOpen(!navOpen)}><Menu className="w-5 h-5" /></IconBtn>
+        <IconBtn label="Folders" className={tab === 'webmail' ? 'lg:hidden' : '!hidden'} onClick={() => setNavOpen(!navOpen)}><Menu className="w-5 h-5" /></IconBtn>
         <div className="hidden lg:flex items-center gap-3 w-[228px] pl-2 shrink-0">
           <span className="w-9 h-9 rounded-xl bg-gm-primary text-gm-onprimary flex items-center justify-center"><Mail className="w-5 h-5" /></span>
           <h1 className="text-[22px] font-normal text-gm-sub">Mail</h1>
@@ -575,19 +576,29 @@ export default function EmailManager() {
         </div>
       </header>
 
+      <div role="tablist" aria-label="Email sections" className="px-2 sm:px-4 mb-3 flex gap-1 overflow-x-auto no-scrollbar border-b border-gm-line shrink-0">
+        {TABS.map(({ id, label, icon: Icon }) => {
+          const count = id === 'webmail' ? inboxUnread : id === 'mailboxes' ? accounts.length : id === 'domains' ? domains.length : 0
+          return (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => goTo(id)} className={`h-11 px-4 flex items-center gap-2 text-sm font-medium whitespace-nowrap border-b-[3px] rounded-t-lg transition cursor-pointer ${tab === id ? 'border-gm-primary text-gm-primary' : 'border-transparent text-gm-sub hover:bg-gm-hover hover:text-gm-text'}`}>
+              <Icon className="w-[18px] h-[18px] shrink-0" /> {label}
+              {count > 0 && <span className={`min-w-[20px] px-1.5 py-0.5 rounded-full text-xs text-center ${tab === id ? 'bg-gm-active text-gm-onactive' : 'bg-gm-hover'}`}>{count}</span>}
+            </button>
+          )
+        })}
+      </div>
+
       <div className="flex-1 min-h-0 flex relative">
         {navOpen && <div className="lg:hidden absolute inset-0 z-20 bg-black/40" onClick={() => setNavOpen(false)} />}
-        <nav aria-label="Mail" className={`${navOpen ? 'flex' : 'hidden'} lg:flex absolute lg:static inset-y-0 left-0 z-30 w-[244px] shrink-0 bg-gm-bg flex-col pr-3 pb-4 overflow-y-auto`}>
+        <nav aria-label="Mail" className={`${tab !== 'webmail' ? 'hidden' : navOpen ? 'flex' : 'hidden lg:flex'} absolute lg:static inset-y-0 left-0 z-30 w-[244px] shrink-0 bg-gm-bg flex-col pr-3 pb-4 overflow-y-auto`}>
           <div className="px-2 pt-1 pb-4">
             <button type="button" disabled={!mailbox} onClick={() => { setNavOpen(false); startCompose() }} className="h-14 pl-4 pr-6 rounded-2xl bg-gm-compose text-gm-oncompose text-sm font-medium flex items-center gap-3 hover:shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-default"><Pencil className="w-5 h-5" /> Compose</button>
           </div>
           {FOLDERS.map((f) => navItem(f, tab === 'webmail' && folder === f.id, () => goTo('webmail', f.id), f.id === 'inbox' ? inboxUnread : folder === f.id ? list.unread : 0))}
-          <div className="mt-5 mb-1 pl-6 text-sm font-medium text-gm-sub">Manage</div>
-          {ADMIN_PAGES.map((p) => navItem(p, tab === p.id, () => goTo(p.id)))}
           {status && <div className="mt-auto pt-5 pl-6 text-xs text-gm-sub flex items-center gap-2"><span className={`w-2 h-2 rounded-full ${serverReady ? 'bg-gm-ok' : 'bg-gm-warn'}`} />{serverReady ? 'Mail server running' : 'Mail server needs attention'}</div>}
         </nav>
 
-        <main className="flex-1 min-w-0 bg-gm-surface lg:rounded-2xl lg:mr-4 lg:mb-4 flex flex-col overflow-hidden">
+        <main className={`flex-1 min-w-0 bg-gm-surface lg:rounded-2xl lg:mr-4 lg:mb-4 flex flex-col overflow-hidden ${tab === 'webmail' ? '' : 'lg:ml-4'}`}>
           {!serverReady && (
             <div className="px-5 py-3 bg-gm-warnbg text-sm space-y-2 shrink-0">
               <div className="flex items-center gap-2 font-medium text-gm-warn"><AlertTriangle className="w-4 h-4 shrink-0" />{status.configured ? 'The mail server is not fully running' : 'The mail server is not set up yet, so mailboxes cannot send or receive'}</div>
