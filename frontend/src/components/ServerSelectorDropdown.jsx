@@ -12,9 +12,10 @@ const emptyServer = {
   password: '',
   domain: '',
   provider: 'cpanel',
-  ftpHost: '',
+  ftpPort: 21,
   ftpUser: '',
-  ftpPassword: ''
+  ftpPassword: '',
+  webRootPath: '/public_html'
 }
 
 /**
@@ -48,10 +49,10 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
     setAdding(true)
     setAddError(null)
     try {
-      const { name, ipAddress, provider } = newServer
+      const { name, ipAddress, port, username, password, provider, ftpPort, ftpUser, ftpPassword, webRootPath } = newServer
       const payload = serverType === 'cloud' ? cloudServerPayload(newServer, cloudLogin)
-        : serverType === 'vps' ? { ...newServer, serverType }
-        : { name, ipAddress, provider, serverType }
+        : serverType === 'vps' ? { name, ipAddress, port, username, password, serverType }
+        : { name, provider, ftpHost: ipAddress, ftpPort, ftpUser, ftpPassword, webRootPath, serverType }
       const data = await connectServer(payload)
       setShowAddModal(false)
       setCloudLogin(emptyCloudLogin)
@@ -155,21 +156,21 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
             <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-[11px] font-bold">
               <button
                 type="button"
-                onClick={() => setServerType('vps')}
+                onClick={() => { setServerType('vps'); setAddError(null) }}
                 className={`py-1.5 rounded-lg transition ${serverType === 'vps' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400'}`}
               >
                 VPS Node
               </button>
               <button
                 type="button"
-                onClick={() => setServerType('shared')}
+                onClick={() => { setServerType('shared'); setAddError(null) }}
                 className={`py-1.5 rounded-lg transition ${serverType === 'shared' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'}`}
               >
                 Shared Panel
               </button>
               <button
                 type="button"
-                onClick={() => setServerType('cloud')}
+                onClick={() => { setServerType('cloud'); setAddError(null) }}
                 className={`py-1.5 rounded-lg transition ${serverType === 'cloud' ? 'bg-purple-500 text-slate-950' : 'text-slate-400'}`}
               >
                 AWS EC2 / Cloud
@@ -192,7 +193,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
               {serverType === 'cloud' ? <CloudServerFields value={cloudLogin} onChange={setCloudLogin} /> : (
               <div>
                 <label className="block text-slate-300 mb-1 font-semibold">
-                  {serverType === 'shared' ? 'FTP Host / Panel Domain' : 'Server IPv4 / Hostname'}
+                  {serverType === 'shared' ? 'FTP Host' : 'Server IPv4 / Hostname'}
                 </label>
                 <input
                   type="text"
@@ -248,8 +249,82 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
                 </>
               )}
 
+              {serverType === 'shared' && (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="shared-provider" className="block text-slate-300 mb-1 font-semibold">Hosting Panel</label>
+                      <select
+                        id="shared-provider"
+                        value={newServer.provider}
+                        onChange={(e) => setNewServer({ ...newServer, provider: e.target.value })}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-amber-500"
+                      >
+                        <option value="cpanel">cPanel</option>
+                        <option value="directadmin">DirectAdmin</option>
+                        <option value="custom_ftp">Other (FTP / SFTP)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="ftp-port" className="block text-slate-300 mb-1 font-semibold">FTP Port</label>
+                      <input
+                        id="ftp-port"
+                        type="number"
+                        min="1"
+                        max="65535"
+                        placeholder="21"
+                        value={newServer.ftpPort}
+                        onChange={(e) => setNewServer({ ...newServer, ftpPort: e.target.value })}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-amber-500 font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="ftp-username" className="block text-slate-300 mb-1 font-semibold">FTP Username</label>
+                      <input
+                        id="ftp-username"
+                        type="text"
+                        required
+                        autoComplete="off"
+                        placeholder="user@domain.com"
+                        value={newServer.ftpUser}
+                        onChange={(e) => setNewServer({ ...newServer, ftpUser: e.target.value })}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-amber-500 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ftp-password" className="block text-slate-300 mb-1 font-semibold">FTP Password</label>
+                      <input
+                        id="ftp-password"
+                        type="password"
+                        required
+                        autoComplete="new-password"
+                        value={newServer.ftpPassword}
+                        onChange={(e) => setNewServer({ ...newServer, ftpPassword: e.target.value })}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-amber-500 font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="web-root" className="block text-slate-300 mb-1 font-semibold">Web Root Directory</label>
+                    <input
+                      id="web-root"
+                      type="text"
+                      placeholder="/public_html"
+                      value={newServer.webRootPath}
+                      onChange={(e) => setNewServer({ ...newServer, webRootPath: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-amber-500 font-mono"
+                    />
+                  </div>
+                </>
+              )}
+
               {addError && <div className="p-2.5 rounded-lg bg-rose-950/60 border border-rose-800/60 text-rose-200">{addError}</div>}
-              {serverType !== 'shared' && <p className="text-[11px] text-slate-500">The SSH login is tested before the server is saved. Credentials stay on the panel's backend.</p>}
+              <p className="text-[11px] text-slate-500">
+                The {serverType === 'shared' ? 'FTP' : 'SSH'} login is tested before the server is saved. Credentials stay on the panel's backend.
+                {serverType === 'shared' && ' Deploying apps needs SSH, so use a VPS or cloud server for that.'}
+              </p>
               <div className="flex space-x-3 pt-2">
                 <button
                   type="button"
@@ -263,7 +338,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
                   disabled={adding}
                   className="flex-1 py-2 bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-bold rounded-xl shadow-lg shadow-cyan-500/20"
                 >
-                  {adding ? 'Testing SSH login…' : 'Connect Server'}
+                  {adding ? `Testing ${serverType === 'shared' ? 'FTP' : 'SSH'} login…` : 'Connect Server'}
                 </button>
               </div>
             </form>

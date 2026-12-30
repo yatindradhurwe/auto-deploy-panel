@@ -19,6 +19,9 @@ No AWS access keys are needed. The panel logs in as the instance's default user 
 
 Other cloud providers (DigitalOcean, Google Cloud, Hetzner, Vultr) work the same way in this tab.
 
+### Connect shared hosting
+Choose **Connect Server → Shared Panel** and enter the FTP host, port (usually 21), username and password from your hosting panel. The panel logs in once before saving, encrypted when the host supports it; SFTP works too if you enter its port. Deploying apps needs SSH, so use a VPS or cloud server for that.
+
 ### Switch servers
 Pick a server in the server menu. The choice is remembered, and every screen reloads for that server: the projects hub, studio, databases, environment, logs, SSL, cron and deployments. An open project studio closes when you switch, because the project belongs to the previous server.
 
@@ -91,6 +94,8 @@ Redeploying the same app keeps the previous version as `/var/www/<app>.previous-
 
 ## Databases
 Available from the dashboard and inside each project's studio. The panel finds databases from each project's `.env` files (`DATABASE_URL`, `MONGODB_URI`, `MYSQL_*`, `DB_*`, `PG*`, `REDIS_URL`, SQLite paths) and from the database servers themselves (PostgreSQL via the `postgres` system user, MySQL via credentials found in projects, MongoDB and Redis on localhost), and links each database to its project.
+
+**Unused databases:** on **Self-Hosted Supabase & DBs**, the **Unused** filter lists databases left over from deleted apps: no project, open connection, config file, source code or running process on the server uses them. **Delete** checks again, saves a backup in `/var/backups/autodeploy-db`, then drops the database. Databases that something still uses show what it is.
 
 - **Data** — paginated rows, search across all columns (MongoDB: text or a JSON filter; Redis: a key pattern), open long values, insert and delete rows (tables with a primary key), export to JSON, drop table.
 - **Structure** — columns, types, primary keys, defaults.

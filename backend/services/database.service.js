@@ -543,6 +543,79 @@ export async function discoverDatabases(host, { force = false, registered = [] }
   return result
 }
 
+// Where apps keep connection settings, besides the .env files discovery reads
+const APP_ROOTS = ['/var/www', '/home', '/opt', '/srv', '/root', '/usr/local/lsws', '/etc/systemd/system', '/etc/supervisor', '/etc/cron.d']
+const CONFIG_FILES = ['.env', '.env.*', 'ecosystem.config.*', 'dump.pm2', 'docker-compose*.y*ml', 'compose*.y*ml', 'wp-config.php', 'configuration.php', 'config*.php', 'database.*', 'settings*.py', 'application*.properties', 'application*.y*ml', 'appsettings*.json', 'config*.json', 'config*.js', 'config*.y*ml', '*.service', '*.conf', '*.toml', '*.ini']
+const SOURCE_FILES = ['*.js', '*.mjs', '*.cjs', '*.ts', '*.py', '*.php', '*.rb', '*.go', '*.java', '*.sh']
+const SKIP_DIRS = ['node_modules', '.git', 'vendor', '.next', '.cache', '.claude', '.npm', '.nvm', '.vscode-server', 'venv', '.venv', 'site-packages', path.basename(path.resolve(import.meta.dirname, '../..'))]
+const SKIP_FILES = ['*.example', '*.sample', '*.template', '*.bak*', '*.backup*', '*.min.js']
+
+const usageScript = () => {
+  const opts = (flag, list) => list.map(x => `--${flag}=${q(x)}`).join(' ')
+  const skip = `${opts('exclude-dir', SKIP_DIRS)} ${opts('exclude', SKIP_FILES)}`
+  // grep exits 1 for "no match" and 2 for unreadable files; only a kill (timeout) leaves the result incomplete
+  return `[ "$(id -u)" = 0 ] || exit 8 # other users' configs would be missed
+set -o pipefail
+roots=(); for d in ${APP_ROOTS.join(' ')}; do [ -d "$d" ] && roots+=("$d"); done
+g() { timeout 40 grep -rIHsE "$@"; [ $? -le 2 ]; }
+if [ \${#roots[@]} -gt 0 ]; then
+  g ${opts('include', CONFIG_FILES)} ${skip} -ie 'database|db|dbname|mongo|mysql|postgres|pg' "\${roots[@]}" | cut -c1-2000 || exit 9
+  g ${opts('include', SOURCE_FILES)} ${skip} -e '(mongodb(\\+srv)?|postgres(ql)?|mysql|mariadb)(\\+[a-z0-9]+)?://' "\${roots[@]}" | cut -c1-2000 || exit 9
+fi
+for f in /proc/[0-9]*/environ; do tr '\\0' '\\n' < "$f" 2>/dev/null; done | grep -aiE 'database|db|mongo|mysql|postgres|pg' | sort -u | sed 's/^/@process:/'
+echo '@@done'`
+}
+
+/** Whether a line of config or code names this database as a whole word (a value or the path of a URL). */
+export function mentionsDatabase(line, name) {
+  const esc = String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(^|[/=:,'"\`(\\s])${esc}(?=$|["'\`?&,;)}\\s\\\\])`).test(line)
+}
+
+const usageCache = new WeakMap() // discovery result -> usage
+
+/**
+ * For every database without a project: does anything still use it?
+ * Returns Map(connectionId -> { status: 'used' | 'unused' | 'unknown', reason }). A database is only
+ * 'unused' when nothing is connected to it and no config file, source file or running process names it;
+ * when a check could not run it stays 'unknown'.
+ */
+export async function databaseUsage(host, { force = false } = {}) {
+  const { result, entries } = discoveryCache.get(host.id) || {}
+  if (!result) return new Map()
+  if (!force && usageCache.has(result)) return usageCache.get(result)
+  const usage = new Map()
+  const targets = [...entries.values()].filter(e => !e.projects.length)
+  if (targets.length) {
+    const mysqlAdmin = targets.find(e => e.adminCmd)?.adminCmd
+    const sessions = async (engine, load) => {
+      if (!targets.some(e => e.engine === engine)) return new Map()
+      try { return new Map(await load()) } catch { return null }
+    }
+    const [refs, pg, my] = await Promise.all([
+      host.exec(usageScript(), { timeout: 100000 }).then(r => (r.code === 0 && r.stdout.trimEnd().endsWith('@@done') ? r.stdout.split('\n') : null)).catch(() => null),
+      // psql sessions are the panel's own browsing or someone's console, not an app
+      sessions('postgresql', async () => (await pgJson({ _exec: host, peer: true, database: 'postgres' },
+        "SELECT datname AS name, min(usename) AS usr FROM pg_stat_activity WHERE datname IS NOT NULL AND usename IS NOT NULL AND application_name NOT IN ('psql', 'pg_dump') GROUP BY datname")).map(r => [r.name, r.usr])),
+      sessions('mysql', async () => {
+        if (!mysqlAdmin) throw new Error('No admin login')
+        return (await mysqlRows({ _exec: host, useAdmin: true, adminCmd: mysqlAdmin }, 'SELECT db AS name, MIN(user) AS usr FROM information_schema.processlist WHERE db IS NOT NULL GROUP BY db', '')).map(r => [r.name, r.usr])
+      })
+    ])
+    for (const e of targets) {
+      const live = e.engine === 'postgresql' ? pg : e.engine === 'mysql' ? my : new Map()
+      const ref = refs?.find(l => mentionsDatabase(l.slice(l.indexOf(':') + 1), e.database))
+      if (live?.has(e.database)) usage.set(e.id, { status: 'used', reason: `${live.get(e.database)} is connected right now` })
+      else if (e.engine === 'redis') usage.set(e.id, { status: 'unknown', reason: 'Apps can use Redis without naming the database' })
+      else if (ref) usage.set(e.id, { status: 'used', reason: ref.startsWith('@process:') ? 'A running process uses it' : `Named in ${ref.slice(0, ref.indexOf(':'))}` })
+      else if (!refs || !live) usage.set(e.id, { status: 'unknown', reason: 'Could not check whether it is in use' })
+      else usage.set(e.id, { status: 'unused', reason: 'No project, connection, config file or running process uses it' })
+    }
+  }
+  usageCache.set(result, usage)
+  return usage
+}
+
 async function getEntry(host, connectionId) {
   if (!discoveryCache.get(host.id)?.entries.has(connectionId)) await discoverDatabases(host, { force: true })
   const entry = discoveryCache.get(host.id)?.entries.get(connectionId)
@@ -1406,13 +1479,18 @@ async function dropOtherDatabase(host, entry, stamp) {
 /**
  * Drops a database after writing a gzipped backup to /var/backups/autodeploy-db.
  * `confirm` must repeat the database name. With `dropUser` (MySQL / PostgreSQL), the app's user is
- * removed too unless it still has access to other databases.
+ * removed too unless it still has access to other databases. `onlyIfUnused` checks again that nothing uses it.
  */
-export async function dropDatabase(host, connectionId, { confirm, dropUser = false, adminUser, adminPassword }) {
+export async function dropDatabase(host, connectionId, { confirm, dropUser = false, onlyIfUnused = false, adminUser, adminPassword }) {
+  if (onlyIfUnused) await discoverDatabases(host, { force: true })
   const entry = await getEntry(host, connectionId)
   const shownName = entry.engine === 'redis' ? `db${entry.database}` : entry.database
   if (String(confirm || '') !== shownName) throw httpErr(400, `Type the database name (${shownName}) to confirm.`)
   if ((SYSTEM_DATABASES[entry.engine] || []).includes(entry.database)) throw httpErr(400, `"${entry.database}" is a system database.`)
+  if (onlyIfUnused) {
+    const use = entry.projects.length ? { status: 'used', reason: `Project ${entry.projects[0].name} uses it` } : (await databaseUsage(host, { force: true })).get(connectionId)
+    if (use?.status !== 'unused') throw httpErr(409, `${shownName} was not deleted because it may be in use: ${use?.reason || 'could not check'}. Refresh the list.`)
+  }
   if (!ENGINE_LABEL[entry.engine]) return dropOtherDatabase(host, entry, new Date().toISOString().replace(/[-:]/g, '').slice(0, 15))
   if (entry.engine === 'postgresql' && !entry.peer) throw httpErr(400, 'Deleting a PostgreSQL database needs superuser access on its server.')
 

@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS public.documents (
 const deleteNameOf = (t) => (t.isSupabaseStack ? t.appName : String(t.database))
 // The panel can only drop databases it administers, not PostgreSQL on another server
 const canDeleteDb = (db) => !(db.engine === 'postgresql' && db.external)
+const isUnused = (db) => db.usage?.status === 'unused'
 const SYSTEM_DB_USERS = ['root', 'postgres', 'admin', 'mysql', 'debian-sys-maint']
 
 // A Supabase stack is browsed through its PostgreSQL database; other rows are databases already
@@ -374,7 +375,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
     try {
       const res = deleteTarget.isSupabaseStack
         ? await apiCall('/api/studio/supabase/projects/delete', { appName: deleteTarget.appName, confirm: deleteForm.confirm, dropDatabase: deleteForm.dropDatabase })
-        : await apiCall('/api/studio/databases/delete', { connectionId: deleteTarget.id, confirm: deleteForm.confirm, dropUser: deleteForm.dropUser })
+        : await apiCall('/api/studio/databases/delete', { connectionId: deleteTarget.id, confirm: deleteForm.confirm, dropUser: deleteForm.dropUser, onlyIfUnused: isUnused(deleteTarget) })
       setDeleteTarget(null)
       setSelectedProject(null)
       setProjectDetails(null)
@@ -400,7 +401,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
   const filteredDatabases = useMemo(() => {
     return (data.databases || []).filter(d => {
       if (selectedFilter === 'supabase') return false
-      if (selectedFilter !== 'all' && d.engine !== selectedFilter) return false
+      if (selectedFilter === 'unused' ? !isUnused(d) : selectedFilter !== 'all' && d.engine !== selectedFilter) return false
       if (!searchQuery.trim()) return true
       const q = searchQuery.toLowerCase()
       return (d.database && d.database.toLowerCase().includes(q)) || (d.projectName && d.projectName.toLowerCase().includes(q))
@@ -1156,7 +1157,7 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
           {/* Search & Engine Filters */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono text-xs">
             <div className="flex items-center space-x-1.5 overflow-x-auto pb-1 scrollbar-none">
-              {['all', 'supabase', 'postgresql', 'mysql', 'mongodb', 'redis'].map((f) => (
+              {['all', 'unused', 'supabase', 'postgresql', 'mysql', 'mongodb', 'redis'].map((f) => (
                 <button
                   key={f}
                   onClick={() => setSelectedFilter(f)}
@@ -1166,7 +1167,7 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                       : 'text-slate-400 hover:text-white bg-slate-900/80 border border-white/5'
                   }`}
                 >
-                  {f === 'all' ? 'All Stacks & DBs' : f}
+                  {f === 'all' ? 'All Stacks & DBs' : f === 'unused' ? `Unused (${data.counts?.unused || 0})` : f}
                 </button>
               ))}
             </div>
@@ -1182,6 +1183,12 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
               />
             </div>
           </div>
+
+          {selectedFilter === 'unused' && !loading && (
+            <p className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-200 font-mono text-xs">
+              Databases left over from deleted apps: no project, open connection, config file or running process on this server uses them. An app on another server that connects only now and then can't be detected.
+            </p>
+          )}
 
           {/* Cards Grid */}
           {loading ? (
@@ -1288,6 +1295,14 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                           <span className="text-cyan-400 truncate max-w-[160px]">{db.projectName}</span>
                         </div>
                       )}
+                      {!db.projectName && db.usage && (
+                        <div className="flex justify-between gap-3 text-slate-400" title={db.usage.reason}>
+                          <span>Usage:</span>
+                          {isUnused(db)
+                            ? <span className="text-amber-300 font-bold">Unused</span>
+                            : <span className="text-slate-200 truncate">{db.usage.reason}</span>}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1303,11 +1318,12 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                     {canDeleteDb(db) && !stackOfDatabase(db) && (
                       <button
                         onClick={() => openDelete(db)}
-                        className="px-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-xl transition cursor-pointer"
+                        className="px-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-xl transition cursor-pointer flex items-center gap-1.5 font-mono text-xs font-bold"
                         title={`Delete ${db.database} (a backup is taken first)`}
                         aria-label={`Delete ${db.database}`}
                       >
                         <Trash2 className="w-4 h-4" />
+                        {isUnused(db) && <span>Delete</span>}
                       </button>
                     )}
                   </div>
@@ -1317,8 +1333,8 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
               {filteredSupabaseStacks.length === 0 && filteredDatabases.length === 0 && (
                 <div className="col-span-3 bg-slate-900/40 border border-white/5 rounded-3xl p-12 text-center space-y-3 font-mono text-xs text-slate-500">
                   <Database className="w-10 h-10 text-slate-700 mx-auto" />
-                  <p>No Supabase stacks or databases found matching your filters.</p>
-                  <p className="text-slate-400">Click "+ Deploy Supabase Stack" to create a new self-hosted instance in 1-click!</p>
+                  <p>{selectedFilter === 'unused' ? 'No unused databases on this server.' : 'No Supabase stacks or databases found matching your filters.'}</p>
+                  {selectedFilter !== 'unused' && <p className="text-slate-400">Click "+ Deploy Supabase Stack" to create a new self-hosted instance in 1-click!</p>}
                 </div>
               )}
             </div>
@@ -1367,6 +1383,11 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
               )}
               {removesData && usedBy.length > 0 && (
                 <p className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-300">Used by {usedBy.join(', ')}, which will stop working.</p>
+              )}
+              {!isStack && usedBy.length === 0 && deleteTarget.usage && (
+                isUnused(deleteTarget)
+                  ? <p className="text-slate-400">Nothing on this server appears to use it. This is checked again before deleting.</p>
+                  : <p className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-300 break-words">This database may still be in use: {deleteTarget.usage.reason}. Whatever uses it will stop working.</p>
               )}
 
               <label className="block space-y-1">

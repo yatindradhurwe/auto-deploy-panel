@@ -16,6 +16,7 @@ import {
 } from './supabase-stack.service.js'
 import {
   discoverDatabases,
+  databaseUsage,
   runQuery,
   createDatabase,
   upsertEnvVar,
@@ -124,6 +125,15 @@ export async function listAllSupabaseAndDatabases(host, { force = false, registe
     stack.connectionId = allDbs.find(d => d.engine === 'postgresql' && !d.external && d.database === stack.db?.name)?.id || null
   }
 
+  // Databases without a project: are they left over from a deleted app, or used by something else?
+  const usage = await databaseUsage(host).catch(() => new Map())
+  const stackDbs = new Map(stacks.map(s => [s.connectionId, s.appName]))
+  for (const db of allDbs) {
+    db.usage = db.projectNames.length ? { status: 'used', reason: `Used by ${db.projectNames.join(', ')}` }
+      : stackDbs.has(db.id) ? { status: 'used', reason: `Supabase stack ${stackDbs.get(db.id)}` }
+        : usage.get(db.id) || { status: 'unknown', reason: 'Could not check whether it is in use' }
+  }
+
   return {
     supabaseStacks: stacks,
     databases: allDbs,
@@ -131,6 +141,7 @@ export async function listAllSupabaseAndDatabases(host, { force = false, registe
     counts: {
       supabase: stacks.length,
       databases: allDbs.length,
+      unused: allDbs.filter(d => d.usage.status === 'unused').length,
       postgresql: allDbs.filter(d => d.engine === 'postgresql').length,
       mysql: allDbs.filter(d => d.engine === 'mysql').length,
       mongodb: allDbs.filter(d => d.engine === 'mongodb').length,

@@ -4,6 +4,7 @@ import { authenticateToken } from '../middleware/auth.middleware.js'
 import { requireTenant, validateResourceOwnership } from '../middleware/tenant.middleware.js'
 import { getServersByOrgId, getServerById, createServer, updateServer, deleteServer } from '../services/db.service.js'
 import { publicServer, testServerConnection, connectCloudServer, normalizePrivateKey, forgetHost, isLocalServer } from '../services/host.service.js'
+import { normalizeFtpHost, testFtpLogin } from '../services/ftp.service.js'
 import { checkEntitlement } from '../services/subscription.service.js'
 import { isSystemAdminUser } from '../config/secrets.js'
 
@@ -147,6 +148,22 @@ router.post('/servers', authenticateToken, requireTenant, async (req, res) => {
       const found = await connectCloudServer(target)
       facts = found.facts
       login = { hostname: target.ipAddress, ipAddress: target.ipAddress, username: found.username, useSudo: found.useSudo, sshKey: target.sshKey, authType: target.sshKey ? 'ssh_key' : 'password' }
+    }
+
+    // Shared hosting: log in once over FTP / FTPS / SFTP
+    if (serverType.toLowerCase() === 'shared') {
+      const address = normalizeFtpHost(ftpHost || ipAddress || hostname)
+      const target = { host: address, port: Number(ftpPort) || 21, username: String(ftpUser || '').trim(), password: String(ftpPassword || '') }
+      if (!/^[A-Za-z0-9.-]{1,255}$/.test(address)) return res.status(400).json({ error: 'Enter the FTP host name or IP address.' })
+      if (!Number.isInteger(target.port) || target.port < 1 || target.port > 65535) return res.status(400).json({ error: 'Enter a valid FTP port.' })
+      if (!target.username || !target.password) return res.status(400).json({ error: 'Enter the FTP username and password.' })
+      if (isLocalServer({ ipAddress: address })) return res.status(403).json({ error: 'This address is the platform host and cannot be added as shared hosting.' })
+      try {
+        await testFtpLogin(target)
+      } catch (err) {
+        return res.status(400).json({ error: `Could not log in to ${address}: ${err.message}` })
+      }
+      login = { hostname: address, ipAddress: address, ftpHost: address, port: target.port, ftpPort: target.port, username: target.username, ftpUser: target.username, password: target.password }
     }
 
     const server = createServer({
