@@ -56,6 +56,7 @@
 | `mail.service.js` | Domain mailboxes: Postfix/Dovecot/OpenDKIM maps, DNS checks, Maildir webmail, delivery log. |
 | `project-agent.service.js` + `agent-providers.js` | The AI coding agent loop and the Claude / OpenAI / Gemini adapters. |
 | `autoupdate.service.js` | Periodic and webhook-triggered Git updates of deployed projects. |
+| `cloud-prepare.service.js` | Scripts that set up a bare cloud instance (EC2, …) before its first deploy: packages, Node.js, nginx, PM2, certbot, swap, databases. |
 | `db.service.js` | JSON data store (users, organizations, servers, projects, settings, audit logs). |
 
 ## Stack detection

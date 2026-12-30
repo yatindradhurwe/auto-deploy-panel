@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Server, ChevronDown, Plus, Check, Globe, Cpu, Activity, RefreshCw, Layers, Cloud } from 'lucide-react'
 import { useServers } from '../store/ServersContext'
+import CloudServerFields, { cloudServerPayload, emptyCloudLogin } from './CloudServerFields'
 
 /**
  * Server picker backed by the servers store. `activeServerId` / `onServerSelect` are optional
@@ -27,9 +28,9 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
     provider: 'cpanel',
     ftpHost: '',
     ftpUser: '',
-    ftpPassword: '',
-    cloudProvider: 'aws'
+    ftpPassword: ''
   })
+  const [cloudLogin, setCloudLogin] = useState(emptyCloudLogin)
 
   const currentServer = servers.find(s => s.id === activeServerId) || servers[0] || {
     id: '',
@@ -44,8 +45,9 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
     setAdding(true)
     setAddError(null)
     try {
-      const data = await connectServer({ ...newServer, serverType })
+      const data = await connectServer(serverType === 'cloud' ? cloudServerPayload(newServer, cloudLogin) : { ...newServer, serverType })
       setShowAddModal(false)
+      setCloudLogin(emptyCloudLogin)
       if (onSelectOverride && data.server?.id) onSelectOverride(data.server.id)
     } catch (err) {
       setAddError(err.message || 'Could not connect to the server.')
@@ -139,7 +141,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
       {/* Add New Server Modal */}
       {showAddModal && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-1">Connect Server Node</h3>
 
             <div className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-[11px] font-bold">
@@ -162,7 +164,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
                 onClick={() => setServerType('cloud')}
                 className={`py-1.5 rounded-lg transition ${serverType === 'cloud' ? 'bg-purple-500 text-slate-950' : 'text-slate-400'}`}
               >
-                Cloud VM
+                AWS EC2 / Cloud
               </button>
             </div>
 
@@ -179,6 +181,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
                 />
               </div>
 
+              {serverType === 'cloud' ? <CloudServerFields value={cloudLogin} onChange={setCloudLogin} /> : (
               <div>
                 <label className="block text-slate-300 mb-1 font-semibold">
                   {serverType === 'shared' ? 'FTP Host / Panel Domain' : 'Server IPv4 / Hostname'}
@@ -192,9 +195,10 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500 font-mono"
                 />
               </div>
+              )}
 
               {addError && <div className="p-2.5 rounded-lg bg-rose-950/60 border border-rose-800/60 text-rose-200">{addError}</div>}
-              {serverType === 'vps' && <p className="text-[11px] text-slate-500">The SSH login is tested before the server is saved. Credentials stay on the panel's backend.</p>}
+              {serverType !== 'shared' && <p className="text-[11px] text-slate-500">The SSH login is tested before the server is saved. Credentials stay on the panel's backend.</p>}
               <div className="flex space-x-3 pt-2">
                 <button
                   type="button"

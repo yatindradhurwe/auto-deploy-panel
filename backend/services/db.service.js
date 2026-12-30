@@ -579,6 +579,7 @@ export function createServer(serverData) {
     username: serverData.username || serverData.ftpUser || serverData.cpanelUser || 'root',
     password: serverData.password || serverData.ftpPassword || '',
     sshKey: serverData.sshKey || '',
+    useSudo: !!serverData.useSudo, // log in as `username`, work as root through passwordless sudo
     os: serverData.os || (serverData.serverType === 'shared' ? 'Shared Hosting Linux' : serverData.serverType === 'cloud' ? 'Cloud Linux VM' : 'Linux Ubuntu 22.04'),
     // Shared Server fields
     cpanelUrl: serverData.cpanelUrl || '',

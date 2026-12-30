@@ -3,7 +3,7 @@ import { registerAgentServer, processAgentHeartbeat, generateInstallScriptHtml }
 import { authenticateToken } from '../middleware/auth.middleware.js'
 import { requireTenant, validateResourceOwnership } from '../middleware/tenant.middleware.js'
 import { getServersByOrgId, getServerById, createServer, updateServer, deleteServer } from '../services/db.service.js'
-import { publicServer, testServerConnection, forgetHost, isLocalServer } from '../services/host.service.js'
+import { publicServer, testServerConnection, connectCloudServer, normalizePrivateKey, forgetHost, isLocalServer } from '../services/host.service.js'
 import { checkEntitlement } from '../services/subscription.service.js'
 import { isSystemAdminUser } from '../config/secrets.js'
 
@@ -110,7 +110,7 @@ router.post('/servers', authenticateToken, requireTenant, async (req, res) => {
     } = req.body
     
     const host = ipAddress || ftpHost || hostname || cpanelUrl
-    if (!host && serverType !== 'cloud') {
+    if (!host) {
       return res.status(400).json({ error: 'Server IP Address, Hostname, or FTP/cPanel host is required.' })
     }
 
@@ -131,6 +131,22 @@ router.post('/servers', authenticateToken, requireTenant, async (req, res) => {
       } catch (err) {
         return res.status(400).json({ error: `Could not log in to ${target.ipAddress}: ${err.message}` })
       }
+    }
+
+    // Cloud instances (EC2, …): key login as the image's default user, then root through sudo
+    let login = {}
+    if (serverType.toLowerCase() === 'cloud') {
+      const target = { cloudProvider: cloudProvider || 'aws', ipAddress: String(host).trim(), port: Number(port) || 22, username: String(username || '').trim(), password: password || '', sshKey: normalizePrivateKey(sshKey) }
+      if (!/^[A-Za-z0-9.:-]{1,255}$/.test(target.ipAddress)) return res.status(400).json({ error: 'Enter the public IP address or public DNS name of the instance.' })
+      if (target.username && !/^[a-z_][a-z0-9_.-]{0,31}$/i.test(target.username)) return res.status(400).json({ error: 'Invalid SSH username.' })
+      if (isLocalServer(target)) return res.status(403).json({ error: 'This address is the platform host and cannot be added as a cloud server.' })
+      if (!target.sshKey && !target.password) return res.status(400).json({ error: 'Upload the instance\'s private key (.pem).' })
+      if (getServersByOrgId(req.tenant.organizationId).some(s => s.ipAddress === target.ipAddress && Number(s.port || 22) === target.port)) {
+        return res.status(409).json({ error: `${target.ipAddress} is already connected.` })
+      }
+      const found = await connectCloudServer(target)
+      facts = found.facts
+      login = { hostname: target.ipAddress, ipAddress: target.ipAddress, username: found.username, useSudo: found.useSudo, sshKey: target.sshKey, authType: target.sshKey ? 'ssh_key' : 'password' }
     }
 
     const server = createServer({
@@ -163,12 +179,13 @@ router.post('/servers', authenticateToken, requireTenant, async (req, res) => {
       cloudRegion,
       cloudInstanceId,
       os: facts.os,
-      status: 'online'
+      status: 'online',
+      ...login
     })
 
     res.json({ success: true, server: { ...publicServer(server), ...facts } })
   } catch (err) {
-    res.status(500).json({ error: err.message })
+    res.status(err.status || 500).json({ error: err.message })
   }
 })
 

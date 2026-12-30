@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import ThemeToggle from './ThemeToggle'
 import { useAuth } from '../store/AuthContext'
+import CloudServerFields, { cloudServerPayload, emptyCloudLogin } from './CloudServerFields'
 
 export default function ServerConnectLanding({ currentUser, apiBaseUrl = '', servers, loadingServers, onSelectServer, onConnectServer, connecting }) {
   const { logout } = useAuth()
@@ -27,11 +28,18 @@ export default function ServerConnectLanding({ currentUser, apiBaseUrl = '', ser
     domain: ''
   })
 
+  const [serverType, setServerType] = useState('vps') // 'vps' | 'cloud'
+  const [cloudLogin, setCloudLogin] = useState(emptyCloudLogin)
+
   // Billing transactions history (no payment gateway is connected yet, so there are no real invoices)
   const transactions = []
 
   const handleSubmitConnect = (e) => {
     e.preventDefault()
+    if (serverType === 'cloud') {
+      onConnectServer(cloudServerPayload(form, cloudLogin), () => { setShowConnectModal(false); setCloudLogin(emptyCloudLogin) })
+      return
+    }
     if (!form.name || !form.ipAddress) {
       alert('Server Name and IP Address are required.')
       return
@@ -368,7 +376,7 @@ export default function ServerConnectLanding({ currentUser, apiBaseUrl = '', ser
       {/* MODAL 1: CONNECT NEW SERVER NODE */}
       {showConnectModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xl flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-white/15 rounded-3xl max-w-lg w-full p-6 space-y-6 shadow-[0_20px_50px_rgba(0,0,0,0.8)] animate-in zoom-in-95 duration-200 relative overflow-hidden">
+          <div className="bg-slate-900 border border-white/15 rounded-3xl max-w-lg w-full p-6 space-y-6 shadow-[0_20px_50px_rgba(0,0,0,0.8)] animate-in zoom-in-95 duration-200 relative max-h-[90vh] overflow-y-auto">
             
             <div className="flex items-center justify-between border-b border-white/10 pb-4">
               <div className="flex items-center space-x-3">
@@ -388,6 +396,14 @@ export default function ServerConnectLanding({ currentUser, apiBaseUrl = '', ser
               </button>
             </div>
 
+            <div className="grid grid-cols-2 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-bold">
+              {[['vps', 'VPS Server'], ['cloud', 'AWS EC2 / Cloud']].map(([type, text]) => (
+                <button key={type} type="button" onClick={() => setServerType(type)} className={`py-2 rounded-lg transition cursor-pointer ${serverType === type ? 'bg-cyan-500 text-slate-950' : 'text-slate-400 hover:text-white'}`}>
+                  {text}
+                </button>
+              ))}
+            </div>
+
             <form onSubmit={handleSubmitConnect} className="space-y-4 font-mono text-xs">
               <div className="space-y-1.5">
                 <label className="text-slate-300 font-semibold">Server Display Name *</label>
@@ -401,6 +417,7 @@ export default function ServerConnectLanding({ currentUser, apiBaseUrl = '', ser
                 />
               </div>
 
+              {serverType === 'cloud' ? <CloudServerFields value={cloudLogin} onChange={setCloudLogin} /> : <>
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2 space-y-1.5">
                   <label className="text-slate-300 font-semibold">Host IP / Domain *</label>
@@ -448,6 +465,7 @@ export default function ServerConnectLanding({ currentUser, apiBaseUrl = '', ser
                   />
                 </div>
               </div>
+              </>}
 
               <div className="space-y-1.5">
                 <label className="text-slate-300 font-semibold">Primary Domain (Optional)</label>

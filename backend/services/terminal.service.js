@@ -2,7 +2,7 @@ import crypto from 'crypto'
 import { spawn } from 'child_process'
 import { Client } from 'ssh2'
 import { WebSocketServer } from 'ws'
-import { isLocalServer, connectConfigFor, q, assertServerUsable } from './host.service.js'
+import { isLocalServer, connectConfigFor, q, assertServerUsable, usesSudo } from './host.service.js'
 import { recordAuditLog } from './db.service.js'
 
 /**
@@ -116,7 +116,8 @@ function openRemotePty(server, { cwd, cols, rows }) {
     conn.on('error', (err) => fail(new Error(err.level === 'client-authentication' ? 'SSH login was rejected (check the server\'s username/password or key).' : err.message)))
     conn.on('ready', () => {
       const start = `${cwd ? `cd ${q(cwd)} 2>/dev/null || echo "Folder not found: ${cwd.replace(/["$`\\]/g, '')}"; ` : ''}exec "\${SHELL:-/bin/bash}" -l`
-      conn.exec(start, { pty: { term: 'xterm-256color', cols, rows } }, (err, stream) => {
+      // Same user as the rest of the panel, so `pm2 list` and the project files match what it shows
+      conn.exec(usesSudo(server) ? `exec sudo -n -H bash -c ${q(start)}` : start, { pty: { term: 'xterm-256color', cols, rows } }, (err, stream) => {
         if (err) return fail(err)
         resolve({
           write: (d) => stream.writable && stream.write(d),

@@ -9,6 +9,16 @@
 
 Credentials are kept on the panel's backend and are never sent back to the browser. An SSH key is safer than a password.
 
+### Connect an AWS EC2 instance
+1. In AWS, launch an instance with **Ubuntu 22.04/24.04**, **Debian 12** or **Amazon Linux 2023** and keep the key pair file (`.pem`) you download.
+2. In its **security group**, allow inbound **SSH (22)**, **HTTP (80)** and **HTTPS (443)**. Give it an **Elastic IP**; a normal public IP changes whenever the instance is stopped.
+3. In the panel choose **Connect Server → AWS EC2 / Cloud**, enter the public IP and choose the `.pem` file. Leave the username empty: the panel finds it (`ubuntu`, `ec2-user` or `admin`).
+4. Point your domain's A record at the public IP and deploy as on any other server.
+
+No AWS access keys are needed. The panel logs in as the instance's default user and works as root through `sudo`, so apps run under root's PM2 and live in `/var/www`; the SSH console opens as root too. The first deploy has an extra **Preparing the server** step that installs what is missing (Git, Node.js 22, nginx, PM2, certbot, build tools, the database engine you picked except MongoDB, and the app's language runtime), registers PM2 to start at boot, and adds 2 GB of swap on instances with less than 3 GB of memory. If port 80 or 443 is closed, the deploy says so and skips HTTPS; open it and redeploy.
+
+Other cloud providers (DigitalOcean, Google Cloud, Hetzner, Vultr) work the same way in this tab.
+
 ### Switch servers
 Pick a server in the server menu. The choice is remembered, and every screen reloads for that server: the projects hub, studio, databases, environment, logs, SSL, cron and deployments. An open project studio closes when you switch, because the project belongs to the previous server.
 
@@ -75,7 +85,7 @@ Opens from **1-Click Deploy** and deploys to the **selected server** using its s
    - Connection settings (`DATABASE_URL`, `DB_HOST`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `MONGODB_URI`, …) are added to the app's `.env`. If MySQL's admin login needs a password, enter it under the MySQL admin option.
 4. **Launch** — HTTPS via Let's Encrypt (requires the domain's DNS A record to point at the server), a summary, and **Deploy**.
 
-The progress screen shows the current step and its details, a percentage, the remaining time, a checklist of the 11 steps and an expandable log. On success you get the live URL and the database credentials; on failure, the reason, the step it failed in, and **Try again**.
+The progress screen shows the current step and its details, a percentage, the remaining time, a checklist of the steps and an expandable log. On success you get the live URL and the database credentials; on failure, the reason, the step it failed in, and **Try again**.
 
 Redeploying the same app keeps the previous version as `/var/www/<app>.previous-<timestamp>` and keeps the existing `.env`. A domain already used by another site is never overwritten unless you tick **Replace existing site**.
 

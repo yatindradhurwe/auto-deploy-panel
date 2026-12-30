@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { Server, Activity, Cpu, HardDrive, ShieldCheck, Plus, RefreshCw, Terminal, CheckCircle2, Clock, Globe, Key, AlertTriangle, Cloud, Layers, Database, Lock, Eye, Trash2, X } from 'lucide-react'
 import { useAuth } from '../store/AuthContext'
 import { useServers } from '../store/ServersContext'
+import CloudServerFields, { cloudServerPayload, emptyCloudLogin } from './CloudServerFields'
 
 export default function ServerManager({ onSelectServer }) {
   const { token: jwtToken } = useAuth()
@@ -38,13 +39,9 @@ export default function ServerManager({ onSelectServer }) {
     webRootPath: '/public_html',
     sharedDbHost: '',
     sharedDbUser: '',
-    sharedDbPassword: '',
-    // Cloud Server Fields
-    cloudProvider: 'aws', // 'aws', 'digitalocean', 'gcp', 'hetzner', 'vultr'
-    cloudApiKey: '',
-    cloudRegion: 'us-east-1',
-    cloudInstanceId: ''
+    sharedDbPassword: ''
   })
+  const [cloudLogin, setCloudLogin] = useState(emptyCloudLogin)
 
   useEffect(() => {
     fetchServers()
@@ -73,7 +70,7 @@ export default function ServerManager({ onSelectServer }) {
     setSaving(true)
     try {
       const token = jwtToken
-      const bodyPayload = {
+      const bodyPayload = serverType === 'cloud' ? cloudServerPayload(newServer, cloudLogin) : {
         name: newServer.name,
         serverType,
         domain: newServer.domain,
@@ -95,12 +92,7 @@ export default function ServerManager({ onSelectServer }) {
         webRootPath: newServer.webRootPath,
         sharedDbHost: newServer.sharedDbHost,
         sharedDbUser: newServer.sharedDbUser,
-        sharedDbPassword: newServer.sharedDbPassword,
-        // Cloud
-        cloudProvider: newServer.cloudProvider,
-        cloudApiKey: newServer.cloudApiKey,
-        cloudRegion: newServer.cloudRegion,
-        cloudInstanceId: newServer.cloudInstanceId
+        sharedDbPassword: newServer.sharedDbPassword
       }
 
       const res = await fetch('/api/agent/servers', {
@@ -169,12 +161,9 @@ export default function ServerManager({ onSelectServer }) {
       webRootPath: '/public_html',
       sharedDbHost: '',
       sharedDbUser: '',
-      sharedDbPassword: '',
-      cloudProvider: 'aws',
-      cloudApiKey: '',
-      cloudRegion: 'us-east-1',
-      cloudInstanceId: ''
+      sharedDbPassword: ''
     })
+    setCloudLogin(emptyCloudLogin)
     setServerType('vps')
   }
 
@@ -296,7 +285,7 @@ export default function ServerManager({ onSelectServer }) {
                 }`}
               >
                 <Cloud className="w-4 h-4" />
-                <span>Cloud Server</span>
+                <span>AWS EC2 / Cloud</span>
               </button>
             </div>
 
@@ -468,71 +457,7 @@ export default function ServerManager({ onSelectServer }) {
               )}
 
               {/* CLOUD SERVER FIELDS */}
-              {serverType === 'cloud' && (
-                <>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-slate-300 mb-1 font-semibold">Cloud Infrastructure Provider</label>
-                      <select
-                        value={newServer.cloudProvider}
-                        onChange={(e) => setNewServer({ ...newServer, cloudProvider: e.target.value })}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white focus:border-purple-500 focus:outline-none"
-                      >
-                        <option value="aws">Amazon Web Services (AWS EC2)</option>
-                        <option value="digitalocean">DigitalOcean Droplet</option>
-                        <option value="gcp">Google Cloud Platform (GCP Compute)</option>
-                        <option value="hetzner">Hetzner Cloud VM</option>
-                        <option value="vultr">Vultr Cloud Compute</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-slate-300 mb-1 font-semibold">Region / Zone</label>
-                      <input
-                        type="text"
-                        placeholder="us-east-1 / nyc1"
-                        value={newServer.cloudRegion}
-                        onChange={(e) => setNewServer({ ...newServer, cloudRegion: e.target.value })}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono focus:border-purple-500 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-slate-300 mb-1 font-semibold">Public IP / Host</label>
-                      <input
-                        type="text"
-                        placeholder="54.210.12.99"
-                        value={newServer.host}
-                        onChange={(e) => setNewServer({ ...newServer, host: e.target.value })}
-                        required
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono focus:border-purple-500 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-slate-300 mb-1 font-semibold">Instance ID / Droplet ID</label>
-                      <input
-                        type="text"
-                        placeholder="i-08a1b2c3d4e5 / 3849102"
-                        value={newServer.cloudInstanceId}
-                        onChange={(e) => setNewServer({ ...newServer, cloudInstanceId: e.target.value })}
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono focus:border-purple-500 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-300 mb-1 font-semibold">Cloud API Token / Access Key</label>
-                    <input
-                      type="password"
-                      placeholder="AKIAIOSFODNN7EXAMPLE / dop_v1_..."
-                      value={newServer.cloudApiKey}
-                      onChange={(e) => setNewServer({ ...newServer, cloudApiKey: e.target.value })}
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-white font-mono focus:border-purple-500 focus:outline-none"
-                    />
-                  </div>
-                </>
-              )}
+              {serverType === 'cloud' && <CloudServerFields value={cloudLogin} onChange={setCloudLogin} />}
 
               <div>
                 <label className="block text-slate-300 mb-1 font-semibold">Primary Domain (Optional)</label>
@@ -558,7 +483,7 @@ export default function ServerManager({ onSelectServer }) {
                   disabled={saving}
                   className="px-5 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 text-onaccent font-bold rounded-xl hover:from-cyan-500 hover:to-blue-500 shadow-lg shadow-cyan-950/40"
                 >
-                  {saving ? 'Connecting...' : 'Connect Server'}
+                  {saving ? 'Testing SSH login…' : 'Connect Server'}
                 </button>
               </div>
             </form>

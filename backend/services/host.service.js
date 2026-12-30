@@ -1,9 +1,13 @@
 import fs from 'fs'
+import net from 'net'
 import os from 'os'
 import path from 'path'
 import crypto from 'crypto'
 import { spawn } from 'child_process'
-import { Client } from 'ssh2'
+import { Transform } from 'stream'
+import ssh2 from 'ssh2'
+
+const { Client, utils: sshUtils } = ssh2
 
 /**
  * One way to operate on a server, whichever server it is.
@@ -174,6 +178,7 @@ export function connectConfigFor(s) {
 class RemoteHost {
   constructor(server) {
     this.isLocal = false
+    this.sudo = '' // command prefix that runs as root (see SudoHost)
     this.id = server.id
     this.label = server.name || server.ipAddress
     this.server = server
@@ -198,7 +203,10 @@ class RemoteHost {
       conn.on('error', (err) => {
         this.connecting = null
         this.drop()
-        reject(httpError(502, `Cannot connect to ${this.label}: ${err.level === 'client-authentication' ? 'SSH login was rejected (check the username/password or key)' : err.message}`))
+        reject(Object.assign(
+          httpError(502, `Cannot connect to ${this.label}: ${err.level === 'client-authentication' ? 'SSH login was rejected (check the username/password or key)' : err.message}`),
+          { reason: err.level === 'client-authentication' ? 'auth' : err.level === 'client-timeout' || err.code === 'ETIMEDOUT' ? 'timeout' : 'network' }
+        ))
       })
       conn.on('close', () => this.drop())
       try { conn.connect(this.connectConfig()) } catch (e) { this.connecting = null; reject(e) }
@@ -243,7 +251,7 @@ class RemoteHost {
     // The script travels base64-encoded into a private temp file (no quoting through two shells,
     // no secrets in argv) and runs in its own process group so Stop can kill all of it
     const tag = `/tmp/.ad-${crypto.randomBytes(8).toString('hex')}`
-    const cmd = `umask 077; F=${tag}; echo ${Buffer.from(full).toString('base64')} | base64 -d > "$F"; setsid bash "$F" <&0 & P=$!; echo $P > "$F.pid"; wait $P; rc=$?; rm -f "$F" "$F.pid"; exit $rc`
+    const cmd = `umask 077; F=${tag}; echo ${Buffer.from(full).toString('base64')} | base64 -d > "$F"; setsid ${this.sudo}bash "$F" <&0 & P=$!; echo $P > "$F.pid"; wait $P; rc=$?; rm -f "$F" "$F.pid"; exit $rc`
     return this.channel((conn) => new Promise((resolve, reject) => {
       conn.exec(cmd, (err, stream) => {
         if (err) return reject(err)
@@ -254,7 +262,7 @@ class RemoteHost {
         const kill = (why) => {
           stderr += `\n[${why}]`
           // Kill the whole process group on the server, then stop waiting for it
-          conn.exec(`kill -KILL -- -$(cat ${tag}.pid 2>/dev/null) 2>/dev/null; rm -f ${tag} ${tag}.pid`, (e, s2) => { if (!e) s2.on('close', () => {}).resume() })
+          conn.exec(`${this.sudo}bash -c "kill -KILL -- -$(cat ${tag}.pid 2>/dev/null)" 2>/dev/null; rm -f ${tag} ${tag}.pid`, (e, s2) => { if (!e) s2.on('close', () => {}).resume() })
           try { stream.close() } catch { /* already closed */ }
           finish(137)
         }
@@ -353,6 +361,98 @@ class RemoteHost {
   close() { this.drop() }
 }
 
+/** True when the panel logs in as an ordinary user and works as root through sudo. */
+export const usesSudo = (server) => !!server?.useSudo && (server.username || 'root') !== 'root'
+
+/**
+ * A server whose login is an ordinary user with passwordless sudo, as on cloud images (EC2's `ubuntu`
+ * or `ec2-user`). Everything runs as root, like on a server connected with a root login. SFTP would
+ * run as the login user, so file operations go through commands instead.
+ */
+class SudoHost extends RemoteHost {
+  constructor(server) {
+    super(server)
+    this.sudo = 'sudo -n -H '
+  }
+
+  /** Runs one command as root with binary-safe input and output. `input` is a Buffer/string or a stream. */
+  raw(args, { input = null, output = null } = {}) {
+    return this.channel((conn) => new Promise((resolve, reject) => {
+      conn.exec(this.sudo + args.map(q).join(' '), (err, stream) => {
+        if (err) return reject(err)
+        const chunks = []
+        let stderr = ''
+        let failure = null
+        const fail = (e) => { failure = failure || e; try { stream.close() } catch { /* already closed */ } }
+        const written = output ? new Promise((r) => { output.on('finish', r); output.on('error', (e) => { fail(e); r() }) }) : null
+        if (output) stream.pipe(output)
+        else stream.on('data', (d) => chunks.push(d))
+        stream.stderr.on('data', (d) => { stderr += d })
+        stream.on('error', fail)
+        stream.on('close', async (code) => {
+          if (output) { output.end(); await written }
+          if (failure) return reject(failure)
+          if (code !== 0) return reject(Object.assign(new Error(stderr.trim() || `Command failed (exit ${code})`), /No such file/.test(stderr) ? { code: 'ENOENT' } : {}))
+          resolve(Buffer.concat(chunks))
+        })
+        if (input?.pipe) { input.on('error', fail); input.pipe(stream) } else stream.end(input ?? undefined)
+      })
+    }))
+  }
+
+  async readFile(p, opts = {}) {
+    if (opts.maxBytes) return super.readFile(p, opts)
+    const buf = await this.raw(['cat', '--', p])
+    const encoding = opts.encoding === undefined ? 'utf8' : opts.encoding
+    return encoding ? buf.toString(encoding) : buf
+  }
+
+  async writeFile(p, data, { mode } = {}) {
+    // Like fs.writeFile, the mode only applies to files that don't exist yet
+    const create = mode ? `[ -e "$1" ] || install -m ${mode.toString(8)} /dev/null "$1" || exit 1; ` : ''
+    await this.raw(['sh', '-c', `${create}cat > "$1"`, 'sh', p], { input: data })
+  }
+
+  async statWith(flags, p) {
+    try {
+      const [size, mtime, hex] = (await this.raw(['stat', ...flags, '-c', '%s %Y %f', '--', p])).toString().trim().split(' ')
+      const mode = parseInt(hex, 16)
+      const kind = mode & 0o170000
+      return { isDirectory: kind === 0o040000, isFile: kind === 0o100000, isSymbolicLink: kind === 0o120000, size: Number(size), mtimeMs: Number(mtime) * 1000, mode }
+    } catch { return null }
+  }
+
+  stat(p) { return this.statWith(['-L'], p) }
+  lstat(p) { return this.statWith([], p) }
+
+  async readdir(p) {
+    const f = (await this.raw(['find', '-H', p, '-mindepth', '1', '-maxdepth', '1', '-printf', '%f\\0%y\\0%s\\0'])).toString().split('\0')
+    const out = []
+    for (let i = 0; i + 2 < f.length; i += 3) {
+      const isSymbolicLink = f[i + 1] === 'l'
+      const target = isSymbolicLink ? await this.stat(path.posix.join(p, f[i])) : null
+      const isDirectory = target ? target.isDirectory : f[i + 1] === 'd'
+      out.push({ name: f[i], isDirectory, isFile: !isDirectory, isSymbolicLink, size: target ? target.size : Number(f[i + 2]) })
+    }
+    return out
+  }
+
+  async putFile(local, remote, { onProgress } = {}) {
+    const size = fs.statSync(local).size || 1
+    let sent = 0
+    // A transform keeps the file paused until the SSH channel is open (a 'data' listener would start it early)
+    const input = new Transform({ transform(d, _enc, next) { sent += d.length; onProgress?.(sent / size); next(null, d) } })
+    fs.createReadStream(local).on('error', (e) => input.destroy(e)).pipe(input)
+    await this.raw(['sh', '-c', 'cat > "$1"', 'sh', remote], { input })
+  }
+
+  async fetchFile(remote, local) {
+    await this.raw(['cat', '--', remote], { output: fs.createWriteStream(local) })
+  }
+}
+
+const remoteHost = (server) => (usesSudo(server) ? new SudoHost(server) : new RemoteHost(server))
+
 function sftpStat(a) {
   return { isDirectory: a.isDirectory(), isFile: a.isFile(), isSymbolicLink: a.isSymbolicLink(), size: a.size, mtimeMs: (a.mtime || 0) * 1000, mode: a.mode }
 }
@@ -363,7 +463,7 @@ function sftpStat(a) {
 
 const pool = new Map() // server id -> { fingerprint, host }
 
-const fingerprint = (s) => crypto.createHash('sha1').update(JSON.stringify([s.ipAddress, s.hostname, s.port, s.username, s.password, s.sshKey])).digest('hex')
+const fingerprint = (s) => crypto.createHash('sha1').update(JSON.stringify([s.ipAddress, s.hostname, s.port, s.username, s.password, s.sshKey, usesSudo(s)])).digest('hex')
 
 /**
  * Throws when a super admin has blocked this server: nothing may connect to it until it is unblocked.
@@ -386,7 +486,7 @@ export function getHost(server) {
   const cached = pool.get(server.id)
   if (cached && cached.fingerprint === fp) return cached.host
   cached?.host.close()
-  const host = new RemoteHost(server)
+  const host = remoteHost(server)
   pool.set(server.id, { fingerprint: fp, host })
   return host
 }
@@ -402,7 +502,7 @@ export function forgetHost(serverId) {
 
 /** Opens a throwaway connection with the given credentials and returns basic facts. */
 export async function testServerConnection(server) {
-  const host = isLocalServer(server) ? new LocalHost(server) : new RemoteHost({ ...server, id: `test-${Date.now()}` })
+  const host = isLocalServer(server) ? new LocalHost(server) : remoteHost({ ...server, id: `test-${Date.now()}` })
   try {
     const { code, stdout } = await host.exec('. /etc/os-release 2>/dev/null; echo "$PRETTY_NAME"; uname -m; nproc; command -v node >/dev/null && node -v || echo none; command -v pm2 >/dev/null && echo pm2 || echo nopm2; command -v nginx >/dev/null && echo nginx || echo nonginx', { timeout: 20000 })
     if (code !== 0) throw new Error('The test command failed on the server.')
@@ -411,4 +511,61 @@ export async function testServerConnection(server) {
   } finally {
     host.close()
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cloud servers (AWS EC2, …): key login as the image's default user, root through sudo
+// ---------------------------------------------------------------------------------------------
+
+/** Cleans up a pasted or uploaded private key (.pem / OpenSSH / .ppk) and explains what is wrong with a bad one. */
+export function normalizePrivateKey(text) {
+  const key = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim()
+  if (!key) return ''
+  if (/^(ssh-|ecdsa-)/.test(key)) throw httpError(400, 'This is a public key. Use the private key file (.pem) you downloaded when the key pair was created.')
+  const parsed = sshUtils.parseKey(`${key}\n`)
+  if (parsed instanceof Error) {
+    if (/encrypted|passphrase/i.test(parsed.message)) throw httpError(400, 'This private key is protected with a passphrase. Use a key without one.')
+    throw httpError(400, 'This is not a valid private key. Upload the whole .pem file, including its BEGIN and END lines.')
+  }
+  return `${key}\n`
+}
+
+const DEFAULT_USERS = { aws: ['ubuntu', 'ec2-user', 'admin'] } // Ubuntu, Amazon Linux / RHEL, Debian
+const OTHER_USERS = ['root', 'ubuntu', 'debian']
+
+/**
+ * Finds a working login for a cloud server and checks that the panel can act as root on it.
+ * Without a username the default users of the provider's images are tried.
+ * Returns { username, useSudo, facts }.
+ */
+export async function connectCloudServer({ cloudProvider = 'aws', username, ...target }) {
+  const users = username ? [username] : DEFAULT_USERS[cloudProvider] || OTHER_USERS
+  for (const user of users) {
+    const server = { ...target, username: user }
+    try {
+      await testServerConnection(server)
+    } catch (err) {
+      if (err.reason === 'auth' && user !== users.at(-1)) continue
+      if (err.reason === 'auth') throw httpError(400, `The server rejected the login (tried ${users.join(', ')}). Check that this is the instance's own key pair${username ? ' and username' : ', or enter the username yourself'}.`)
+      if (err.reason === 'timeout') throw httpError(400, `${target.ipAddress} did not answer on port ${target.port || 22}. Check that the instance is running, that this is its public address, and that its security group / firewall allows inbound SSH from ${PANEL_PUBLIC_IP}.`)
+      throw httpError(400, err.message)
+    }
+    const useSudo = user !== 'root'
+    try {
+      return { username: user, useSudo, facts: await testServerConnection({ ...server, useSudo }) }
+    } catch {
+      throw httpError(400, `Logged in as ${user}, but this user cannot use sudo without a password, which the panel needs to install and configure software.`)
+    }
+  }
+}
+
+/** Whether a TCP port answers from the internet side. A refused connection still means the firewall lets it through. */
+export function portReachable(address, port, timeout = 6000) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: address, port })
+    const done = (open) => { socket.destroy(); resolve(open) }
+    socket.setTimeout(timeout, () => done(false))
+    socket.on('connect', () => done(true))
+    socket.on('error', (e) => done(e.code === 'ECONNREFUSED'))
+  })
 }

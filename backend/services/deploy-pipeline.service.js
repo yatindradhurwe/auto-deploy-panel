@@ -7,6 +7,8 @@ import { templateDeploySource } from './template.service.js'
 import { findMysqlAdmin, checkDbPassword, RESERVED_DB_USERS, migrateExternalPostgres } from './database.service.js'
 import { migrateSupabaseStorage, publicBucketLocations, supabaseProjectUrl } from './supabase-storage.service.js'
 import { setupSupabaseStack, normalizeAuthConfig, supabaseEnvLayer, rewriteBuildScript, REF_RE } from './supabase-stack.service.js'
+import { portReachable } from './host.service.js'
+import { isCloudServer, prepareScript, installToolsScript } from './cloud-prepare.service.js'
 
 /**
  * 1-click deployment pipeline (GitHub or uploaded source, optional database — new, uploaded or
@@ -25,6 +27,7 @@ import { setupSupabaseStack, normalizeAuthConfig, supabaseEnvLayer, rewriteBuild
 export const STAGES = [
   { id: 'connect', label: 'Connecting to server', weight: 4 },
   { id: 'dns', label: 'Pointing the domain', weight: 2 },
+  { id: 'prepare', label: 'Preparing the server', weight: 8 },
   { id: 'source', label: 'Getting source code', weight: 12 },
   { id: 'analyze', label: 'Detecting app type', weight: 4 },
   { id: 'database', label: 'Setting up database', weight: 10 },
@@ -444,6 +447,22 @@ export async function runDeployPipeline(cfg, emit, { host, pointDomain = null })
       }
     }
 
+    // ------------------------------------------------------------------ prepare
+    // Cloud instances (EC2, …) start bare; other servers are set up by their owner
+    const cloud = isCloudServer(cfg.server) && !host.isLocal
+    if (!cloud) {
+      stage('prepare', 'skipped', 'Only needed on cloud instances')
+    } else {
+      stage('prepare', 'running', 'Node.js · nginx · PM2 · certbot')
+      try {
+        await sh(prepareScript({ engine: cfg.database.mode === 'none' ? null : cfg.database.engine }))
+      } catch (e) {
+        throw new Error(`The server could not be prepared: ${(e.output || e.message).trim().split('\n').pop()}`)
+      }
+      lines = 0
+      stage('prepare', 'done')
+    }
+
     // ------------------------------------------------------------------ source
     stage('source', 'running', cfg.source.type === 'git' ? `${redactUrl(cfg.source.gitUrl)} (${cfg.source.branch})` : cfg.source.name)
     const backup = `${dir}.previous-${Date.now()}`
@@ -553,7 +572,12 @@ echo "Extracted $(find ${q(dir)} -type f | wc -l) files into ${dir}"
     const isPython = (u) => u?.type === 'python'
     const appUnits = plan.type === 'fullstack' ? [plan.frontend, plan.backend] : [plan]
     if (plan.type === 'fullstack' && isPython(plan.backend)) tools.push('python3')
-    const missing = (await query(tools.map(t => `command -v ${t} >/dev/null || echo ${t}`).join('\n'))).split('\n').filter(Boolean)
+    const findMissing = async () => (await query(tools.map(t => `command -v ${t} >/dev/null || echo ${t}`).join('\n'))).split('\n').filter(Boolean)
+    let missing = await findMissing()
+    if (missing.length && cloud) {
+      await sh(installToolsScript(missing), { allowFailure: true })
+      missing = await findMissing()
+    }
     if (missing.length) throw new Error(`The server is missing: ${missing.join(', ')}. Install ${missing.join(' and ')} on the server (e.g. apt install ${missing.map(m => ({ node: 'nodejs', npm: 'npm', python3: 'python3 python3-venv', go: 'golang', java: 'default-jdk maven', bundle: 'ruby-bundler' }[m] || m)).join(' ')}) and deploy again.`)
     if (appUnits.some(isPython)) {
       // Ubuntu/Debian ship python3 without venv/ensurepip; without it every Python deploy fails
@@ -1042,12 +1066,24 @@ if ! nginx -t 2>&1; then
 fi
 systemctl reload nginx
 echo "nginx is serving ${cfg.domain}"`)
-    stage('webserver', 'done')
+    // Security groups are closed by default, and nothing on the instance itself shows it
+    const publicPorts = !cloud ? [] : cfg.ssl ? [80, 443] : [80]
+    const open = await Promise.all(publicPorts.map(p => portReachable(cfg.server.ipAddress, p)))
+    const blocked = publicPorts.filter((_, i) => !open[i])
+    if (blocked.length) {
+      const msg = `Port ${blocked.join(' and ')} cannot be reached from the internet. ${cfg.server.cloudProvider === 'aws' ? 'In the AWS console open EC2 → Instances → your instance → Security → its security group → Edit inbound rules' : 'In your cloud provider\'s firewall settings'}, allow ${blocked.map(p => (p === 80 ? 'HTTP (80)' : 'HTTPS (443)')).join(' and ')} from 0.0.0.0/0, then redeploy.`
+      warnings.push(msg)
+      log(`${msg}\n`, true)
+      stage('webserver', 'warning', `Port ${blocked.join(', ')} is blocked`)
+    } else stage('webserver', 'done')
 
     // ------------------------------------------------------------------ ssl
     let https = false
     if (!cfg.ssl) {
       stage('ssl', 'skipped', 'HTTPS disabled')
+    } else if (blocked.length) {
+      // Let's Encrypt checks over port 80, and redirecting to a closed 443 would take the site down
+      stage('ssl', 'warning', `Open port ${blocked.join(', ')} first`)
     } else {
       stage('ssl', 'running')
       // A record we just wrote: ask the zone's own nameserver (what Let's Encrypt sees) and give it

@@ -30,7 +30,7 @@ Access levels: **user** = any logged-in member; **admin** = system admin. All `/
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/servers` | The organization's servers, without credentials (`hasPassword`, `hasSshKey`, `isLocal` flags instead). |
-| POST | `/servers` | Add a server. VPS servers are only saved after a successful SSH login. Body: `name, ipAddress \| hostname, port, username, password \| sshKey, domain, serverType`. |
+| POST | `/servers` | Add a server. VPS servers are only saved after a successful SSH login. Body: `name, ipAddress \| hostname, port, username, password \| sshKey, domain, serverType`. `serverType: 'cloud'` (EC2 and other cloud servers) also takes `cloudProvider`; `username` may be empty to detect the image's default user, which needs passwordless sudo. |
 | DELETE | `/servers/:id` | Remove a server of your organization. |
 | GET | `/install.sh`, POST `/register`, POST `/heartbeat` | Lightweight monitoring agent. |
 
