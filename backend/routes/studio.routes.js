@@ -368,10 +368,10 @@ router.all('/cron/list', withHost(async (req, res, host) => {
  */
 router.get('/webhooks/logs', (req, res) => {
   const orgId = req.tenant?.organizationId || 'org-default'
-  const isSuper = isSuperAdminUser(req)
   const logs = getWebhookAuditLogs()
 
-  if (!isSuper && orgId !== 'org-default') {
+  // Only the super admin console sees other organizations' entries (and old ones saved without an organization)
+  if (!isSuperSession(req)) {
     return res.json({ success: true, logs: logs.filter(l => l.organizationId === orgId) })
   }
 
@@ -842,7 +842,7 @@ router.post('/project-settings/email-auto', withHost(async (req, res, host) => {
   if (!['super', 'owner'].includes(req.studioAccess?.level)) return res.status(403).json({ success: false, error: 'Only organization owners and admins can create mailboxes.' })
   const dir = await requireProjectDir(host, req.body.projectPath)
   const domain = String(req.body.domain || '').trim().toLowerCase()
-  const box = await mail.provisionAppMailbox(domain, req.tenant?.organizationId)
+  const box = await withMailScope(req, (orgId) => mail.provisionAppMailbox(domain, orgId))
   const { smtp } = box
   await saveSection(host, req.tenant?.server || null, dir, {
     section: 'email',
@@ -1360,9 +1360,15 @@ router.get('/autoupdate/history', authenticateToken, (req, res) => {
 /**
  * Domain email (Postfix + Dovecot + OpenDKIM) — see services/mail.service.js
  */
+// Organization admins work with their own organization's mail; the super admin console, from the platform organization, with all of it
+const withMailScope = (req, fn) => {
+  const orgId = req.tenant?.organizationId || 'org-default'
+  return isSuperSession(req) && orgId === 'org-default' ? mail.forAllOrganizations(() => fn(orgId)) : fn(orgId)
+}
+
 const mailHandler = (fn) => async (req, res) => {
   try {
-    res.json({ success: true, ...(await fn(req, req.tenant?.organizationId)) })
+    res.json({ success: true, ...(await withMailScope(req, (orgId) => fn(req, orgId))) })
   } catch (err) {
     res.status(err.status || 500).json({ success: false, error: err.message })
   }
@@ -1423,7 +1429,7 @@ router.get('/email/message', mailHandler(async (req, orgId) =>
 
 router.get('/email/attachment', async (req, res) => {
   try {
-    const a = await mail.getAttachment(req.query.mailbox, req.query.folder || 'inbox', req.query.id, req.query.index, req.tenant?.organizationId)
+    const a = await withMailScope(req, (orgId) => mail.getAttachment(req.query.mailbox, req.query.folder || 'inbox', req.query.id, req.query.index, orgId))
     res.setHeader('Content-Type', a.contentType)
     res.setHeader('Content-Disposition', `attachment; filename="${a.filename.replace(/["\\\r\n]/g, '_')}"`)
     res.send(a.content)

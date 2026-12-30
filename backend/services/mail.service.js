@@ -3,6 +3,7 @@ import os from 'os'
 import path from 'path'
 import dns from 'dns'
 import crypto from 'crypto'
+import { AsyncLocalStorage } from 'async_hooks'
 import { execFile } from 'child_process'
 import bcrypt from 'bcryptjs'
 import { simpleParser } from 'mailparser'
@@ -46,7 +47,13 @@ function run(cmd, args, { input = null, timeout = 30000 } = {}) {
   })
 }
 
-const isOrgScoped = (orgId) => orgId && orgId !== 'org-default'
+/**
+ * Every call sees only the given organization's mail, the platform organization included. Only calls
+ * made inside `forAllOrganizations` (super admin console) or without an organization (startup) see all.
+ */
+const everyOrg = new AsyncLocalStorage()
+export const forAllOrganizations = (fn) => everyOrg.run(true, fn)
+const isOrgScoped = (orgId) => !!orgId && !everyOrg.getStore()
 const inOrg = (item, orgId) => !isOrgScoped(orgId) || item.organizationId === orgId
 
 // ---------------------------------------------------------------------------------------------

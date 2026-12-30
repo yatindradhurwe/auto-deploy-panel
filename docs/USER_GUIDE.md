@@ -116,6 +116,8 @@ Available from the dashboard and inside each project's studio. The panel finds d
 ## Domain email
 **Domain Email Inbox** in the sidebar. Requires the mail server to be set up once on the panel host — see [Operations → Mail server](OPERATIONS.md#mail-server).
 
+Owners and admins see only their own organization's mailboxes. Only super admins see everyone's.
+
 - **Mailboxes** — create `you@yourdomain.com` with a password and quota; edit, suspend or delete (stored mail is archived, not erased). The right-hand card shows the IMAP / POP3 / SMTP settings for Outlook, Apple Mail, phones and apps.
 - **Webmail** — Inbox, Sent, Drafts, Junk, Trash; read HTML mail and attachments; compose, reply, attach files.
 - **Domains & DNS** — the MX, SPF, DKIM, DMARC, A and PTR records each domain needs, checked live against public DNS; an optional catch-all address per domain.

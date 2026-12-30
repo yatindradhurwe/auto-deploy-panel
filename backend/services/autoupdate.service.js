@@ -81,6 +81,7 @@ export async function executeProjectAutoUpdate(appName, triggerSource = 'manual'
   const repeatedFailure = periodic && status === 'failed' && config.lastStatus === 'failed' && config.lastError === errorMessage
   if (!(periodic && unchanged) && !repeatedFailure) recordWebhookAuditLog({
     appName,
+    organizationId: config.organizationId || null,
     triggerSource,
     status,
     pusher: extraMeta.pusher || 'Antigravity Engine',

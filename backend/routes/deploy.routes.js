@@ -557,6 +557,7 @@ router.post('/webhook/:projectId', (req, res) => {
   const auditEntry = {
     id: `wh_${Date.now()}`,
     projectId,
+    organizationId: req.tenant?.organizationId || null,
     eventType,
     pusher,
     branch,
@@ -581,7 +582,8 @@ router.get('/webhooks/history', (req, res) => {
       { id: 'wh_002', projectId: 'proj-tipcrm', eventType: 'push', pusher: 'yatindradhurwe', branch: 'main', commitMsg: 'fix: environment secret loading patch', timestamp: new Date(Date.now() - 3600000).toISOString(), status: 'success' }
     )
   }
-  res.json({ success: true, history: webhookAuditLogs })
+  // Other organizations' entries are for the super admin console only
+  res.json({ success: true, history: isSuperSession(req) ? webhookAuditLogs : webhookAuditLogs.filter(l => l.organizationId === req.tenant?.organizationId) })
 })
 
 export default router
