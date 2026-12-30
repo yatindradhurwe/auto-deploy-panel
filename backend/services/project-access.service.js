@@ -1,4 +1,5 @@
 import path from 'path'
+import net from 'net'
 import crypto from 'crypto'
 import { readDb, writeDb, getOrganizationMembers, getServersByOrgId } from './db.service.js'
 import { isSystemAdminUser } from '../config/secrets.js'
@@ -43,9 +44,14 @@ export function isOrgAdmin(req) {
   return isSuperSession(req) || ORG_ADMIN_ROLES.includes(memberRole(req))
 }
 
-/** The panel's own host is root on the platform; only super admins may touch it. */
+/**
+ * The panel's own host is root on the platform; only super admins may touch it. Other servers of the
+ * platform organization can be shared like anyone's, but only when saved by IP address: a host name
+ * could point back at the panel's own machine.
+ */
 export function isPlatformHost(server) {
-  return !server || isLocalServer(server) || !server.organizationId || server.organizationId === 'org-default'
+  return !server || isLocalServer(server) || !server.organizationId
+    || (server.organizationId === 'org-default' && !net.isIP(String(server.ipAddress || server.hostname || '')))
 }
 
 function allShares() {
@@ -147,7 +153,7 @@ export function setServerShare(req, userId, serverId, role) {
   if (!server) throw httpError(404, 'Server not found.')
   if (role !== null && !SHARE_ROLES.includes(role)) throw httpError(400, 'role must be "manager", "viewer" or null.')
   if (role) {
-    if (isPlatformHost(server)) throw httpError(403, 'The platform host cannot be shared. Share one of your organization\'s own servers.')
+    if (isPlatformHost(server)) throw httpError(403, 'The server this panel runs on cannot be shared.')
     if (ORG_ADMIN_ROLES.includes(String(member.role).toUpperCase())) throw httpError(400, `${member.email} is an organization ${member.role} and already has access to every server.`)
   }
   const db = readDb()
@@ -176,7 +182,7 @@ export function grantShare(req, { projectPath, appNames = [], projectName, userI
   const server = req.tenant?.server
   if (!server) throw httpError(400, 'Select a server first.')
   // Organization members never reach the platform host, so a share there would grant nothing
-  if (isPlatformHost(server)) throw httpError(403, 'Projects on the platform host cannot be shared. Share projects on an organization\'s own server.')
+  if (isPlatformHost(server)) throw httpError(403, 'Projects on the server this panel runs on cannot be shared.')
   const dir = normalizeProjectPath(projectPath)
   if (!dir) throw httpError(400, 'A valid absolute projectPath is required.')
   if (!SHARE_ROLES.includes(role)) throw httpError(400, 'role must be "manager" or "viewer".')

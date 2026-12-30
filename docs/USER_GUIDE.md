@@ -35,6 +35,8 @@ Owners and admins see every server. **Developers** and **viewers** only see what
 - **Whole server** — every project on it, including projects added later, as **Manager** (deploy updates, restart, logs, env, files, git) or **Viewer** (status, logs, git history).
 - **Only some projects** — open **Choose projects** and set Manager or Viewer per project. The member sees that server with only those projects.
 
+Any connected server can be shared except the one the panel itself runs on.
+
 Only the owner can change roles, invite admins or remove admins. Making someone else the owner turns the current owner into an admin.
 
 Connecting servers, new deployments, terminal, databases, nginx, SSL and cron stay with owners and admins.

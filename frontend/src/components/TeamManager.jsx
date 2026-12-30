@@ -268,7 +268,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
               {inviteForm.role === 'ADMIN' ? (
                 <p className="text-slate-400">Admins see every server and project.</p>
               ) : servers.length === 0 ? (
-                <p className="text-slate-400">Your organization has no servers that can be shared yet. The platform's own servers can't be shared; connect a server to your organization first.</p>
+                <p className="text-slate-400">Your organization has no servers that can be shared yet. The server this panel runs on can't be shared; connect another server first.</p>
               ) : (
                 <fieldset>
                   <div className="flex items-center justify-between mb-1">

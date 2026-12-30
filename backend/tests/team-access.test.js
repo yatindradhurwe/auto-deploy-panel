@@ -12,7 +12,7 @@ const { readDb, writeDb } = await import('../services/db.service.js')
 const { signSessionToken, authenticateToken } = await import('../middleware/auth.middleware.js')
 const { requireTenant } = await import('../middleware/tenant.middleware.js')
 const { requireStudioAccess } = await import('../middleware/studioAccess.middleware.js')
-const { isProjectDir } = await import('../services/project-access.service.js')
+const { isProjectDir, isPlatformHost, shareableServers } = await import('../services/project-access.service.js')
 const routes = async (n) => (await import(`../routes/${n}.routes.js`)).default
 const test = async (name, fn) => { await fn(); console.log(`ok - ${name}`) }
 
@@ -153,6 +153,18 @@ await test('an invite can give several whole servers at once', async () => {
   assert.deepStrictEqual(sharesOf(await invite('v2@example.com', 'VIEWER', ['srv-b'])), ['srv-b:viewer'])
   assert.deepStrictEqual(sharesOf(await invite('a2@example.com', 'ADMIN', ['srv-b'])), [])
   assert.deepStrictEqual((await call('boss', 'GET', '/team/members')).body.servers.map((s) => s.id), ['srv-a', 'srv-b', 'srv-c'])
+})
+
+await test('platform organization servers can be shared, except the panel\'s own machine', () => {
+  const server = (ipAddress, organizationId = 'org-default') => ({ id: 'x', organizationId, ipAddress })
+  assert.strictEqual(isPlatformHost(server('192.0.2.7')), false)
+  for (const s of [null, server('127.0.0.1'), server(''), server('panel.example.com'), server('192.0.2.7', null)]) assert.strictEqual(isPlatformHost(s), true, JSON.stringify(s))
+  const d = readDb()
+  d.servers['srv-p'] = { ...server('192.0.2.7'), id: 'srv-p' }
+  d.servers['srv-panel'] = { ...server('127.0.0.1'), id: 'srv-panel' }
+  writeDb(d)
+  const ids = shareableServers('org-default').map((s) => s.id)
+  assert.ok(ids.includes('srv-p') && !ids.includes('srv-panel'), ids.join())
 })
 
 await test('project folders are told apart from system folders', () => {

@@ -101,7 +101,7 @@ export default function MemberAccessModal({ member, onClose }) {
                         options={[{ value: '', label: s.projects.length ? 'Only chosen projects' : 'No access to whole server' }, { value: 'manager', label: 'Whole server: Manager' }, { value: 'viewer', label: 'Whole server: Viewer' }]}
                       />
                     </fieldset>
-                  ) : <span className="text-slate-500">The platform host can't be shared</span>}
+                  ) : <span className="text-slate-500">The server this panel runs on can't be shared</span>}
                 </div>
                 {s.shareable && (
                   <button onClick={() => toggleProjects(s.id)} aria-expanded={open === s.id} className="flex items-center gap-1 text-cyan-400 font-semibold hover:underline cursor-pointer">
