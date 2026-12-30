@@ -39,7 +39,7 @@ Any connected server can be shared except the one the panel itself runs on.
 
 Only the owner can change roles, invite admins or remove admins. Making someone else the owner turns the current owner into an admin.
 
-Connecting servers, new deployments, terminal, databases, nginx, SSL and cron stay with owners and admins.
+Connecting servers, new deployments, terminal, databases, nginx, SSL and cron stay with owners and admins. Members with a server or project shared with them can look up repository branches and see the organization's domains on the Deploy page, but cannot deploy or change DNS.
 
 ## Projects hub
 Lists the projects found on the selected server: folders in `/var/www` and `/home/*/htdocs`, apps running under PM2, and the domains nginx serves for them. Projects deployed through the panel appear with their recorded name and domain. Open a project to enter its studio.
@@ -90,7 +90,7 @@ What the agent cannot do: edit outside the project folder, `.git` or `node_modul
 Opens from **1-Click Deploy** and deploys to the **selected server** using its saved login.
 
 1. **Source**
-   - **GitHub** — pick one of your repositories (connect a token for private repos) or paste any Git URL and branch, then **Analyze**. A missing branch falls back to the default branch.
+   - **GitHub** — pick one of your repositories (connect a token for private repos) or paste a repository link. Its branches load into the **Branch** list; pick one, or choose **Analyze** to use the one shown.
    - **Upload project** — drop a `.zip`, `.tar.gz`, `.tgz` or `.tar` (up to 2 GB; leave out `node_modules`). Uploads go in 8 MB chunks and resume after network hiccups. A single wrapping folder (as in GitHub's *Download ZIP*) is removed automatically.
 2. **App** — the detected stack with the evidence behind it, the app name (installed in `/var/www/<name>`), the domain, and extra environment variables. **Advanced** lets you override the app type, build/start commands, output folder, app folder or port.
 3. **Database** (optional)

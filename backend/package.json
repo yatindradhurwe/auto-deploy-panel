@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node tests/idempotency.test.js && node tests/mcp.test.js && node tests/migration.test.js && node tests/supabase-stack.test.js && node tests/signup-onboarding.test.js && node tests/studio-access.test.js && node tests/project-update.test.js && node tests/database-export.test.js && node tests/cloud-server.test.js && node tests/shared-server.test.js && node tests/unused-databases.test.js && node tests/shared-database.test.js && node tests/team-access.test.js && node tests/platform-privacy.test.js && node tests/webmail.test.js && node tests/server-scope.test.js && node tests/dns-domains.test.js"
+    "test": "node tests/idempotency.test.js && node tests/mcp.test.js && node tests/migration.test.js && node tests/supabase-stack.test.js && node tests/signup-onboarding.test.js && node tests/studio-access.test.js && node tests/project-update.test.js && node tests/database-export.test.js && node tests/cloud-server.test.js && node tests/shared-server.test.js && node tests/unused-databases.test.js && node tests/shared-database.test.js && node tests/team-access.test.js && node tests/platform-privacy.test.js && node tests/webmail.test.js && node tests/server-scope.test.js && node tests/dns-domains.test.js && node tests/git-branches.test.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.132.1",

@@ -60,6 +60,7 @@ export function publicConnection(orgId) {
     label: PROVIDERS[c.provider]?.label || c.provider,
     tokenHint: `…${String(c.token).slice(-4)}`,
     zones: c.zones || [],
+    hidden: c.hidden || [],
     connectedAt: c.connectedAt,
     providers: PROVIDERS
   }
@@ -70,10 +71,10 @@ export async function connect(orgId, { provider, token }, userId) {
   token = String(token || '').trim()
   if (token.length < 20 || /\s/.test(token)) throw httpError(400, 'Paste the full API token.')
   const api = adapter(provider, token)
-  const zones = await api.listZones() // proves the token works
-  if (!zones.length) throw httpError(400, `The token works, but no active domains were found in this ${PROVIDERS[provider].label} account.`)
+  const { zones, hidden } = await api.listZones() // proves the token works
+  if (!zones.length) throw httpError(400, `The token works, but no active domains were found in this ${PROVIDERS[provider].label} account.${hidden.map(h => ` ${h.domain}: ${h.reason}`).join('')}`)
   const all = readAll()
-  all[orgKey(orgId)] = { provider, token, zones, zonesAt: new Date().toISOString(), connectedAt: new Date().toISOString(), connectedBy: userId }
+  all[orgKey(orgId)] = { provider, token, zones, hidden, zonesAt: new Date().toISOString(), connectedAt: new Date().toISOString(), connectedBy: userId }
   writeAll(all)
   return publicConnection(orgId)
 }
@@ -87,7 +88,7 @@ export function disconnect(orgId) {
 
 // ---------------------------------------------------------------------------------------------
 // Provider adapters — common shape:
-//   listZones() -> ['example.com', …]
+//   listZones() -> { zones: ['example.com', …], hidden: [{ domain, reason }] }  hidden = in the account but unusable
 //   getRecords(zone) -> [{ name: '@'|'sub', type, contents: [raw content…] }]
 //   setRecords(zone, name, type, contents, ttl?)  replaces exactly that name+type set
 //   deleteRecords(zone, name, type)  removes that name+type set
@@ -136,18 +137,30 @@ function hostinger(token) {
   return {
     async listZones() {
       const list = await request(`${base}/domains/v1/portfolio`, { token })
-      const active = (Array.isArray(list) ? list : [])
-        .filter(d => d.domain && d.status === 'active' && !(d.expires_at && new Date(d.expires_at) < new Date()))
-        .map(d => d.domain.toLowerCase())
+      const hidden = []
+      const active = new Set()
+      for (const d of Array.isArray(list) ? list : []) {
+        if (!d.domain) continue
+        const domain = d.domain.toLowerCase()
+        if (d.expires_at && new Date(d.expires_at) < new Date()) hidden.push({ domain, reason: 'The domain has expired.' })
+        else if (d.status !== 'active') hidden.push({ domain, reason: `Hostinger lists it as "${d.status || 'unknown'}", not active.` })
+        else active.add(domain)
+      }
       // Hostinger keeps listing lapsed domains as active, and some whose DNS this account can't edit
-      const usable = await Promise.all(active.map(async domain => {
+      const zones = []
+      const checks = await Promise.all([...active].map(async domain => {
         const [exists, editable] = await Promise.all([
           existsPublicly(domain),
           request(`${base}/dns/v1/zones/${encodeURIComponent(domain)}`, { token }).then(() => true, e => ![401, 403, 404].includes(e.upstream))
         ])
-        return exists && editable
+        return { domain, exists, editable }
       }))
-      return active.filter((_, i) => usable[i])
+      for (const { domain, exists, editable } of checks) {
+        if (!editable) hidden.push({ domain, reason: 'Hostinger does not let this account edit its DNS. Connect the Hostinger account that owns it, or add the DNS record there yourself.' })
+        else if (!exists) hidden.push({ domain, reason: 'The domain does not exist in public DNS. It may have lapsed or not be registered yet.' })
+        else zones.push(domain)
+      }
+      return { zones, hidden: hidden.filter(h => !zones.includes(h.domain)) }
     },
     async getRecords(zone) {
       const list = await request(`${base}/dns/v1/zones/${encodeURIComponent(zone)}`, { token })
@@ -190,7 +203,7 @@ function cloudflare(token) {
   return {
     async listZones() {
       const r = await request(`${base}/zones?per_page=50&status=active`, { token })
-      return (r?.result || []).map(z => z.name.toLowerCase())
+      return { zones: (r?.result || []).map(z => z.name.toLowerCase()), hidden: [] }
     },
     async getRecords(zone) {
       const groups = new Map()
@@ -255,22 +268,31 @@ export async function listZones(orgId, { refresh = false } = {}) {
   const conn = getConnection(orgId)
   if (!conn) return []
   if (!refresh) return conn.zones || []
-  const zones = await adapter(conn.provider, conn.token).listZones()
-  const all = readAll(); if (all[orgKey(orgId)]) { Object.assign(all[orgKey(orgId)], { zones, zonesAt: new Date().toISOString() }); writeAll(all) }
+  const { zones, hidden } = await adapter(conn.provider, conn.token).listZones()
+  const all = readAll(); if (all[orgKey(orgId)]) { Object.assign(all[orgKey(orgId)], { zones, hidden, zonesAt: new Date().toISOString() }); writeAll(all) }
   return zones
 }
 
 const refreshing = new Map()
 
-/** publicConnection with a recent domain list. When the provider can't be reached, the saved list is used. */
+const isStale = (conn) => !conn.hidden || !(Date.now() - new Date(conn.zonesAt || 0).getTime() < ZONES_MAX_AGE)
+
+/** The saved connection, at once. `stale` tells the browser to ask for currentConnection next. */
+export function savedConnection(orgId) {
+  const conn = getConnection(orgId)
+  return { ...publicConnection(orgId), stale: !!conn && isStale(conn) }
+}
+
+/** publicConnection with a recent domain list. When the provider can't be reached, the saved list is used and `refreshError` says why. */
 export async function currentConnection(orgId) {
   const conn = getConnection(orgId)
-  if (conn && !(Date.now() - new Date(conn.zonesAt || 0).getTime() < ZONES_MAX_AGE)) {
+  let refreshError
+  if (conn && isStale(conn)) {
     const key = orgKey(orgId)
     if (!refreshing.has(key)) refreshing.set(key, listZones(orgId, { refresh: true }).finally(() => refreshing.delete(key)))
-    await refreshing.get(key).catch(e => console.warn('[DNS PROVIDER] Domain list not refreshed:', e.message))
+    await refreshing.get(key).catch(e => { refreshError = e.message; console.warn('[DNS PROVIDER] Domain list not refreshed:', e.message) })
   }
-  return publicConnection(orgId)
+  return { ...publicConnection(orgId), ...(refreshError ? { refreshError } : {}) }
 }
 
 /** { conn, api, zone, name } for a domain in the connected account; throws when it isn't there. */

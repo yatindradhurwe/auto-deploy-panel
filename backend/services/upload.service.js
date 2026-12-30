@@ -222,13 +222,29 @@ export function getReadyUpload(id, userId, kind) {
 // GitHub / Git analysis
 // ---------------------------------------------------------------------------------------------
 
-export function validateGitUrl(url) {
-  url = String(url || '').trim()
+/**
+ * Accepts what people paste (github.com/user/repo, user/repo, a link to a page of the repository)
+ * and returns the clone URL, plus the branch when the link points at one (…/tree/<branch>).
+ */
+export function parseGitUrl(input) {
+  let url = String(input || '').trim()
+  if (/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(url)) url = `https://github.com/${url}`
+  else if (/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:\d+)?\/\S+$/.test(url)) url = `https://${url}`
+  url = url.replace(/^http:\/\/(www\.)?github\.com\//i, 'https://github.com/').replace(/^https:\/\/www\.github\.com\//i, 'https://github.com/')
+  let branch = null
+  const gh = url.match(/^(https:\/\/github\.com\/[^/?#\s]+\/[^/?#\s]+)(?:\/([^?#\s]*))?(?:[?#]\S*)?$/i)
+  if (gh) {
+    url = gh[1]
+    const tree = (gh[2] || '').match(/^tree\/(.+?)\/?$/)
+    if (tree) { try { branch = decodeURIComponent(tree[1]) } catch { /* malformed link: use the default branch */ } }
+  }
   if (!/^(https:\/\/[A-Za-z0-9.-]+(:\d+)?\/[^\s'"`$;|&<>\\]+|git@[A-Za-z0-9.-]+:[^\s'"`$;|&<>\\]+)$/.test(url)) {
     throw httpError(400, 'Enter an https:// Git URL (e.g. https://github.com/user/repo.git) or git@github.com:user/repo.git.')
   }
-  return url
+  return { url, branch }
 }
+
+export const validateGitUrl = (url) => parseGitUrl(url).url
 
 /** Adds the saved GitHub token to a github.com https URL that has no credentials. */
 export function withGithubToken(url, token) {
@@ -238,32 +254,43 @@ export function withGithubToken(url, token) {
 
 export const redactUrl = (text) => String(text).replace(/(https:\/\/)[^@\s/]+@/g, '$1***@')
 
+/** URL the panel reads a repository from: github.com SSH addresses go over https, where the user's token works. */
+const readUrl = (url, token) => withGithubToken(url.replace(/^git@github\.com:/i, 'https://github.com/'), token)
+
+// With a user's token in the URL, keep git from saving that token to this server's shared credential store
+const gitAuthArgs = (token) => (token ? ['-c', 'credential.helper='] : [])
+
+const NO_ACCESS = /Authentication failed|could not read Username|repository .*not found|403/i
+const noAccessMessage = (token) => token
+  ? 'Repository not found, or your connected GitHub account cannot open it. Check the URL, or reconnect GitHub with an account that has access.'
+  : 'Repository not found, or it is private. Check the URL, or connect your GitHub account first.'
+
 /** Lists a repository's branches (default first) with `git ls-remote`, without cloning. */
 export async function listGitBranches({ gitUrl, token }) {
-  const url = withGithubToken(validateGitUrl(gitUrl), token)
+  const { url, branch: linkedBranch } = parseGitUrl(gitUrl)
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'true' }
   try {
-    const out = await run('git', ['-c', 'protocol.ext.allow=never', '-c', 'protocol.file.allow=never', 'ls-remote', '--symref', '--', url, 'HEAD', 'refs/heads/*'], { env, timeout: 60000 })
+    const out = await run('git', [...gitAuthArgs(token), '-c', 'protocol.ext.allow=never', '-c', 'protocol.file.allow=never', 'ls-remote', '--symref', '--', readUrl(url, token), 'HEAD', 'refs/heads/*'], { env, timeout: 60000 })
     const def = (out.match(/^ref: refs\/heads\/(\S+)\s+HEAD$/m) || [])[1] || null
     const branches = out.split('\n').map(l => (l.match(/\trefs\/heads\/(.+)$/) || [])[1]).filter(b => b && /^[A-Za-z0-9._\/-]{1,100}$/.test(b))
     branches.sort((a, b) => (b === def) - (a === def) || a.localeCompare(b))
-    return { branches, defaultBranch: def || branches[0] || 'main' }
+    return { branches, defaultBranch: def || branches[0] || 'main', gitUrl: url, linkedBranch: branches.includes(linkedBranch) ? linkedBranch : null }
   } catch (err) {
     const msg = redactUrl(err.message)
-    if (/Authentication failed|could not read Username|Repository not found|403/i.test(msg)) {
-      throw httpError(400, 'Could not access this repository. If it is private, connect your GitHub token first.')
+    if (NO_ACCESS.test(msg)) {
+      throw httpError(400, noAccessMessage(token))
     }
     throw httpError(400, `Could not list branches: ${msg}`)
   }
 }
 
 export async function analyzeGitRepo({ gitUrl, branch, token }) {
-  const url = withGithubToken(validateGitUrl(gitUrl), token)
+  const url = readUrl(validateGitUrl(gitUrl), token)
   if (branch && !/^[A-Za-z0-9._\/-]{1,100}$/.test(branch)) throw httpError(400, 'Invalid branch name.')
   const dir = path.join(UPLOAD_ROOT, `git_${crypto.randomBytes(8).toString('hex')}`)
   fs.mkdirSync(UPLOAD_ROOT, { recursive: true })
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'true' }
-  const base = ['-c', 'protocol.ext.allow=never', '-c', 'protocol.file.allow=never', 'clone', '--depth', '1', '--single-branch']
+  const base = [...gitAuthArgs(token), '-c', 'protocol.ext.allow=never', '-c', 'protocol.file.allow=never', 'clone', '--depth', '1', '--single-branch']
   try {
     try {
       await run('git', [...base, ...(branch ? ['--branch', branch] : []), '--', url, dir], { env, timeout: 120000 })
@@ -278,8 +305,8 @@ export async function analyzeGitRepo({ gitUrl, branch, token }) {
     return { analysis, branch: actualBranch, requestedBranchMissing: !!branch && branch !== actualBranch }
   } catch (err) {
     const msg = redactUrl(err.message)
-    if (/Authentication failed|could not read Username|Repository not found|403/i.test(msg)) {
-      throw httpError(400, 'Could not access this repository. If it is private, connect your GitHub token first.')
+    if (NO_ACCESS.test(msg)) {
+      throw httpError(400, noAccessMessage(token))
     }
     throw httpError(400, `Could not clone the repository: ${msg}`)
   } finally {

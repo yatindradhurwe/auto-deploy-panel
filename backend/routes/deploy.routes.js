@@ -5,7 +5,7 @@ import { getHost } from '../services/host.service.js'
 import { initUpload, appendChunk, completeUpload, analyzeGitRepo, listGitBranches } from '../services/upload.service.js'
 import { diagnoseDeploymentError, executeSshPatch } from '../services/ai.service.js'
 import { recordTemplateDeploy } from '../services/template.service.js'
-import { isSuperSession } from '../services/project-access.service.js'
+import { isSuperSession, isOrgAdmin } from '../services/project-access.service.js'
 import { belongsToServer } from '../services/server-scope.service.js'
 import { checkEntitlement } from '../services/subscription.service.js'
 import { inspectExternalPostgres } from '../services/database.service.js'
@@ -371,11 +371,12 @@ router.get('/stream/:deployId', (req, res) => {
 
 /**
  * DNS provider for project domains (the same per-organization connection Email uses).
- * GET  /dns                     → { connection } with the account's domains (zones)
+ * GET  /dns                     → { connection } with the account's domains (zones), re-read when old
+ * GET  /dns?saved=1             → the same from the saved list, without waiting for the provider
  * POST /dns/connect { provider, token } · POST /dns/disconnect · POST /dns/refresh
  * POST /dns/check { domain }    → is that (sub)domain free, already this server, or taken?
  * POST /dns/point { domain, replace } → point it at this server now
- * Organization owners/admins only (requireDeployAccess).
+ * Organization owners/admins only (requireDeployAccess); members may use GET /dns and /dns/check.
  */
 const dnsHandler = (fn) => async (req, res) => {
   try {
@@ -385,7 +386,12 @@ const dnsHandler = (fn) => async (req, res) => {
   }
 }
 
-router.get('/dns', dnsHandler(async (req, orgId) => ({ connection: await dnsProvider.currentConnection(orgId) })))
+router.get('/dns', dnsHandler(async (req, orgId) => {
+  const connection = req.query.saved ? dnsProvider.savedConnection(orgId) : await dnsProvider.currentConnection(orgId)
+  const canManage = isOrgAdmin(req)
+  if (!canManage) delete connection.tokenHint
+  return { connection: { ...connection, canManage } }
+}))
 
 router.post('/dns/connect', dnsHandler(async (req, orgId) => {
   const connection = await dnsProvider.connect(orgId, req.body || {}, req.user?.id)

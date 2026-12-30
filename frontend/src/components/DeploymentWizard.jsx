@@ -82,6 +82,9 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
   const [branch, setBranch] = useState('main')
   const [branches, setBranches] = useState([])
   const [loadingBranches, setLoadingBranches] = useState(false)
+  const [branchError, setBranchError] = useState('')
+  const branchRequest = useRef(0) // only the newest branch lookup may update the form
+  const branchTimer = useRef(null)
   const [analyzing, setAnalyzing] = useState(false)
   const [upload, setUpload] = useState(null) // { name, size, progress, uploadId, status }
   const [analysis, setAnalysis] = useState(null)
@@ -178,16 +181,31 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
   }
   useEffect(() => { loadGithubAccount() }, [])
 
+  const [dnsLoad, setDnsLoad] = useState({ busy: true, error: '' })
+  const domainModePicked = useRef(false) // the user chose a tab or typed a domain: don't switch it when domains arrive
+
   const applyDnsConnection = (c) => {
     setDnsConn(c)
     if (c?.connected && c.zones?.length) {
-      setDomainMode('managed')
+      if (!domainModePicked.current) setDomainMode('managed')
       setZone(z => (c.zones.includes(z) ? z : c.zones[0]))
     } else {
       setDomainMode('custom')
     }
   }
-  useEffect(() => { api('/dns').then(d => applyDnsConnection(d.connection)).catch(() => setDnsConn(null)) }, [])
+  // The saved domains show at once; an old list is then re-read from the provider in the background
+  const loadDns = async () => {
+    setDnsLoad({ busy: true, error: '' })
+    try {
+      let c = (await api('/dns?saved=1')).connection
+      applyDnsConnection(c)
+      if (c.stale) { c = (await api('/dns')).connection; applyDnsConnection(c) }
+      setDnsLoad({ busy: false, error: c.refreshError || '' })
+    } catch (e) {
+      setDnsLoad({ busy: false, error: e.message })
+    }
+  }
+  useEffect(() => { loadDns() }, [])
 
   const connectDns = async () => {
     setError(null)
@@ -202,7 +220,13 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
     }
   }
   const refreshDnsZones = async () => {
-    try { applyDnsConnection((await api('/dns/refresh', { method: 'POST', body: {} })).connection) } catch (e) { setError(e.message) }
+    setDnsLoad({ busy: true, error: '' })
+    try {
+      applyDnsConnection((await api('/dns/refresh', { method: 'POST', body: {} })).connection)
+      setDnsLoad({ busy: false, error: '' })
+    } catch (e) {
+      setDnsLoad({ busy: false, error: e.message })
+    }
   }
 
   // The subdomain follows the app name until it is edited
@@ -292,22 +316,55 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
     }
   }
 
-  const loadBranches = async (url = gitUrl) => {
+  /** Fills the branch dropdown. Resolves to the repository URL and branch to use, or null when they could not be read. */
+  const loadBranches = async (url = gitUrl, wanted = branch) => {
+    clearTimeout(branchTimer.current)
+    const request = ++branchRequest.current
     setBranches([])
-    if (!url) return
+    setBranchError('')
+    if (!url.trim()) { setLoadingBranches(false); return null }
     setLoadingBranches(true)
     try {
       const data = await api('/git-branches', { method: 'POST', body: { gitUrl: url } })
-      setBranches(data.branches || [])
-    } catch { /* branch list is optional; the text field still works */ } finally {
-      setLoadingBranches(false)
+      if (request !== branchRequest.current) return null
+      const list = data.branches || []
+      const next = data.linkedBranch || (list.includes(wanted) || !list.length ? wanted : data.defaultBranch)
+      const repoUrl = data.gitUrl || url.trim()
+      setGitUrl(repoUrl)
+      setBranches(list)
+      setBranch(next)
+      if (!list.length) setBranchError('This repository has no branches yet. Push some code to it first.')
+      return { url: repoUrl, branch: next }
+    } catch (e) {
+      if (request === branchRequest.current) setBranchError(e.message)
+      return null
+    } finally {
+      if (request === branchRequest.current) setLoadingBranches(false)
     }
+  }
+
+  const editGitUrl = (url) => {
+    setGitUrl(url)
+    setBranches([])
+    setBranchError('')
+    setLoadingBranches(false)
+    branchRequest.current++
+    clearTimeout(branchTimer.current)
+    // Look the branches up shortly after a complete-looking address is typed or pasted
+    if (/^\s*(https?:\/\/|git@)?[\w-]+(\.[\w-]+)+(:\d+)?[/:][^/\s]+\/[^/\s]+/.test(url)) branchTimer.current = setTimeout(() => loadBranches(url), 700)
+  }
+  useEffect(() => () => clearTimeout(branchTimer.current), [])
+
+  const analyzeTypedUrl = async () => {
+    if (branches.length) return analyzeGit()
+    const found = await loadBranches()
+    if (found) analyzeGit(found.url, found.branch)
   }
 
   const pickRepo = (r) => {
     setGitUrl(r.clone_url)
     setBranch(r.default_branch || 'main')
-    loadBranches(r.clone_url)
+    loadBranches(r.clone_url, r.default_branch || 'main')
     analyzeGit(r.clone_url, r.default_branch || 'main', r.name)
   }
 
@@ -324,7 +381,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
     setError(null)
     setVercelImport(p)
     if (p.envText) setEnvVars(prev => (prev.trim() ? `${prev.trim()}\n${p.envText}` : p.envText))
-    if (p.domains?.[0]) { setDomainMode('custom'); setDomain(p.domains[0]) }
+    if (p.domains?.[0]) { domainModePicked.current = true; setDomainMode('custom'); setDomain(p.domains[0]) }
     if (!appName) setAppName(slug(p.name))
     if (p.supabaseRef) {
       setDbMode('migrate')
@@ -334,7 +391,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
       pendingOverrides.current = p.overrides
       setGitUrl(p.gitUrl)
       setBranch(p.branch)
-      loadBranches(p.gitUrl)
+      loadBranches(p.gitUrl, p.branch)
       analyzeGit(p.gitUrl, p.branch, p.name)
     }
   }
@@ -729,6 +786,9 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
         </div>
       </div>
 
+      {dnsConn?.canManage === false && (
+        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">You can look up branches and domains here, but only your organization's owner or an admin can deploy.</div>
+      )}
       {error && (
         <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-sm flex gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span className="flex-1">{error}</span>
@@ -814,7 +874,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
 
               <div className="grid grid-cols-1 sm:grid-cols-[1fr_160px_auto] gap-2 items-end">
                 <label className="block"><span className="text-xs text-slate-400">Repository URL</span>
-                  <input value={gitUrl} onChange={(e) => { setGitUrl(e.target.value); setBranches([]) }} onBlur={() => gitUrl && !branches.length && loadBranches()} placeholder="https://github.com/user/repo.git" className={`${input} mt-1`} /></label>
+                  <input value={gitUrl} onChange={(e) => editGitUrl(e.target.value)} onBlur={() => gitUrl && !branches.length && !loadingBranches && !branchError && loadBranches()} placeholder="https://github.com/user/repo.git" className={`${input} mt-1`} /></label>
                 <label className="block"><span className="text-xs text-slate-400 flex items-center gap-1">Branch {loadingBranches && <RefreshCw className="w-3 h-3 animate-spin" />}</span>
                   {branches.length > 0 ? (
                     <select value={branch} onChange={(e) => pickBranch(e.target.value)} disabled={analyzing} className={`${input} mt-1`}>
@@ -824,10 +884,16 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
                   ) : (
                     <input value={branch} onChange={(e) => setBranch(e.target.value)} className={`${input} mt-1`} />
                   )}</label>
-                <button onClick={() => { if (!branches.length) loadBranches(); analyzeGit() }} disabled={!gitUrl || analyzing} className={primary}>
+                <button onClick={analyzeTypedUrl} disabled={!gitUrl || analyzing} className={primary}>
                   {analyzing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} Analyze
                 </button>
               </div>
+              {branchError && (
+                <div role="alert" className="text-xs text-rose-300">
+                  Could not load the branches: {branchError}{' '}
+                  <button onClick={() => loadBranches()} className="underline hover:text-white cursor-pointer">Try again</button>
+                </div>
+              )}
               {analyzing && <div className="text-sm text-slate-400 flex items-center gap-2"><RefreshCw className="w-4 h-4 animate-spin" /> Downloading the repository and detecting the stack…</div>}
             </div>
           )}
@@ -884,7 +950,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
               {dnsConn?.connected && dnsConn.zones?.length > 0 && (
                 <div className="flex rounded-full bg-white/5 p-0.5 text-xs">
                   {[['managed', `Subdomain of my ${dnsConn.label} domains`], ['custom', 'Other domain']].map(([id, l]) => (
-                    <button key={id} onClick={() => setDomainMode(id)} className={`px-3 py-1 rounded-full cursor-pointer ${domainMode === id ? 'bg-accent text-onaccent font-semibold' : 'text-slate-300 hover:text-white'}`}>{l}</button>
+                    <button key={id} onClick={() => { domainModePicked.current = true; setDomainMode(id) }} className={`px-3 py-1 rounded-full cursor-pointer ${domainMode === id ? 'bg-accent text-onaccent font-semibold' : 'text-slate-300 hover:text-white'}`}>{l}</button>
                   ))}
                 </div>
               )}
@@ -906,7 +972,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
                         : dnsCheck?.result ? <>{dnsCheck.result.status === 'free' && <Check className="inline w-3 h-3 text-emerald-400 mr-1" />}{dnsCheck.result.detail} {dnsCheck.result.status !== 'taken' && `The A record is added in ${dnsConn.label} automatically and HTTPS is issued once it resolves.`}</>
                           : `The A record is added in ${dnsConn.label} automatically.`}
                   </span>
-                  <button onClick={refreshDnsZones} className="shrink-0 text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer" title="Re-read the domains in the DNS account"><RefreshCw className="w-3 h-3" /> Domains</button>
+                  <button onClick={dnsConn.canManage === false ? loadDns : refreshDnsZones} disabled={dnsLoad.busy} className="shrink-0 text-slate-400 hover:text-white flex items-center gap-1 cursor-pointer" title="Re-read the domains in the DNS account"><RefreshCw className={`w-3 h-3 ${dnsLoad.busy ? 'animate-spin' : ''}`} /> Domains</button>
                 </div>
                 {dnsCheck?.result?.status === 'taken' && (
                   <label className="flex items-center gap-2 text-xs text-amber-200 cursor-pointer"><input type="checkbox" checked={replaceDomain} onChange={(e) => setReplaceDomain(e.target.checked)} /> Point {domain} at this server instead (replaces its current DNS record and any site using it here)</label>
@@ -914,12 +980,30 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
               </>
             ) : (
               <>
-                <input value={domain} onChange={(e) => setDomain(e.target.value.trim().toLowerCase())} placeholder="shop.example.com" className={input} />
+                <input value={domain} onChange={(e) => { domainModePicked.current = true; setDomain(e.target.value.trim().toLowerCase()) }} placeholder="shop.example.com" className={input} />
                 <span className="text-[11px] text-slate-500">Point its DNS A record to {activeServer?.ipAddress || 'your server'} for HTTPS.</span>
               </>
             )}
 
-            {dnsConn && !dnsConn.connected && (
+            {dnsLoad.busy && !dnsConn?.zones?.length && (
+              <div className="text-xs text-slate-400 flex items-center gap-2"><Loader2 className="w-3 h-3 animate-spin" /> Loading your domains…</div>
+            )}
+            {dnsLoad.error && (
+              <div role="alert" className="text-xs text-amber-300">
+                {dnsConn?.zones?.length ? 'Showing your saved domains; the list could not be updated' : 'Could not load your domains'}: {dnsLoad.error}{' '}
+                <button onClick={dnsConn?.connected && dnsConn.canManage !== false ? refreshDnsZones : loadDns} className="underline hover:text-white cursor-pointer">Try again</button>
+              </div>
+            )}
+            {dnsConn?.hidden?.length > 0 && (
+              <details className="text-xs text-slate-400">
+                <summary className="cursor-pointer hover:text-white">{dnsConn.hidden.length} {dnsConn.label} domain{dnsConn.hidden.length === 1 ? '' : 's'} can't be used here</summary>
+                <ul className="mt-2 space-y-1">
+                  {dnsConn.hidden.map(h => <li key={h.domain}><span className="text-slate-200 break-all">{h.domain}</span>: {h.reason}</li>)}
+                </ul>
+              </details>
+            )}
+
+            {dnsConn && !dnsConn.connected && dnsConn.canManage !== false && (
               <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-slate-300"><Globe className="inline w-3.5 h-3.5 mr-1 text-cyan-400" />Connect your DNS provider to pick a subdomain and have its DNS record added automatically.</span>

@@ -7,11 +7,13 @@ import express from 'express'
 // Members only see and reach the servers and projects shared with them. Throwaway database.
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'autodeploy-team-test-'))
 process.env.AUTODEPLOY_DB_PATH = path.join(TMP, 'db.json')
+process.env.AUTODEPLOY_DNS_PROVIDERS_PATH = path.join(TMP, 'dns.json')
+fs.writeFileSync(process.env.AUTODEPLOY_DNS_PROVIDERS_PATH, JSON.stringify({ 'org-t': { provider: 'hostinger', token: 'DNSSECRET-1234', zones: ['shop.com'], hidden: [], zonesAt: new Date().toISOString() } }))
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }))
 const { readDb, writeDb } = await import('../services/db.service.js')
 const { signSessionToken, authenticateToken } = await import('../middleware/auth.middleware.js')
 const { requireTenant } = await import('../middleware/tenant.middleware.js')
-const { requireStudioAccess } = await import('../middleware/studioAccess.middleware.js')
+const { requireStudioAccess, requireDeployAccess } = await import('../middleware/studioAccess.middleware.js')
 const { isProjectDir, isPlatformHost, shareableServers } = await import('../services/project-access.service.js')
 const routes = async (n) => (await import(`../routes/${n}.routes.js`)).default
 const test = async (name, fn) => { await fn(); console.log(`ok - ${name}`) }
@@ -37,6 +39,7 @@ app.use('/api/team', await routes('team'))
 app.use('/api/projects', await routes('projects'))
 // The real authorization, with a stand-in for the studio routes that would open SSH
 app.use('/api/studio', authenticateToken, requireTenant, requireStudioAccess, (req, res) => res.json({ level: req.studioAccess.level, serverId: req.tenant.serverId }))
+app.use('/api/deploy', authenticateToken, requireTenant, requireDeployAccess, await routes('deploy'))
 const web = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
 const tokens = Object.fromEntries(['boss', 'dev', 'adm'].map((id) => [id, signSessionToken(readDb().users[id], { organizationId: 'org-t', req: { headers: {}, ip: '127.0.0.1' } })]))
 const call = async (who, method, url, { body, server } = {}) => {
@@ -65,6 +68,22 @@ await test('sessions never carry server credentials, and only visible servers', 
   assert.deepStrictEqual(dev.body.servers, [])
   assert.strictEqual(boss.body.servers.length, 3)
   assert.ok(!boss.text.includes('TOPSECRET'))
+})
+
+await test('shared members see domains and branches, but cannot change DNS or deploy', async () => {
+  assert.strictEqual((await call('dev', 'GET', '/deploy/dns')).status, 403, 'nothing is shared yet')
+  await share('srv-b', 'viewer')
+  const r = await call('dev', 'GET', '/deploy/dns?saved=1')
+  assert.deepStrictEqual([r.status, r.body.connection.zones, r.body.connection.canManage], [200, ['shop.com'], false])
+  assert.ok(!/DNSSECRET|1234/.test(r.text))
+  const boss = await call('boss', 'GET', '/deploy/dns')
+  assert.ok(boss.body.connection.canManage && !boss.text.includes('DNSSECRET'))
+  assert.match((await call('dev', 'POST', '/deploy/git-branches', { body: { gitUrl: 'nope' } })).body.error, /Enter an https/, 'reaches the branch lookup')
+  assert.notStrictEqual((await call('dev', 'POST', '/deploy/dns/check', { body: { domain: 'bad' } })).status, 403)
+  for (const url of ['connect', 'disconnect', 'refresh', 'point']) assert.strictEqual((await call('dev', 'POST', `/deploy/dns/${url}`, { body: { domain: 'a.shop.com' } })).status, 403, url)
+  assert.strictEqual((await call('dev', 'POST', '/deploy/deploy', { body: {} })).status, 403)
+  assert.ok(fs.readFileSync(process.env.AUTODEPLOY_DNS_PROVIDERS_PATH, 'utf8').includes('DNSSECRET'))
+  await share('srv-b', null)
 })
 
 await test('a whole-server share opens that server only, at the given level', async () => {

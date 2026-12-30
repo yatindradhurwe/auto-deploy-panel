@@ -153,7 +153,10 @@ export function requireStudioAccess(req, res, next) {
 }
 
 // Deploy helpers any organization member may use; they don't touch a server
-const DEPLOY_MEMBER_PATHS = /^\/(analyze-git|detect-stack|get-github-token|save-github-token|github-account|github-repos|github-oauth\/start|github-disconnect|ai-copilot)$/
+const DEPLOY_MEMBER_PATHS = /^\/(analyze-git|git-branches|detect-stack|get-github-token|save-github-token|github-account|github-repos|github-oauth\/start|github-disconnect|ai-copilot)$/
+
+// Members with a server or project shared with them may see the organization's domains and whether a name is free, never change DNS
+const readsDomains = (req) => (req.method === 'GET' && req.path === '/dns') || (req.method === 'POST' && req.path === '/dns/check')
 
 /**
  * Authorization for /api/deploy: deploying and SSH helpers are for organization owners/admins,
@@ -162,6 +165,7 @@ const DEPLOY_MEMBER_PATHS = /^\/(analyze-git|detect-stack|get-github-token|save-
 export function requireDeployAccess(req, res, next) {
   if (req.path === '/deploy' && req.tenant?.serverMissing) return sendServerNotFound(res)
   if (isSuperSession(req) || DEPLOY_MEMBER_PATHS.test(req.path)) return next()
+  if (!isOrgAdmin(req) && readsDomains(req) && !isPlatformHost(req.tenant?.server)) return next()
   if (!isOrgAdmin(req)) return deny(res, 403, 'Only organization owners and admins can deploy or connect to servers.')
 
   const body = req.body || {}
