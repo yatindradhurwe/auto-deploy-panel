@@ -279,7 +279,7 @@ export default function CustomerDashboardLayout({ apiBaseUrl = '' }) {
     )
   }
 
-  const renderHubSubView = (component, title) => (
+  const renderHubSubView = (component, title, wide = false) => (
     <div className="min-h-screen bg-slate-950 app-canvas text-slate-100 flex flex-col font-sans">
       <header className="min-h-[4rem] bg-slate-900/90 backdrop-blur-xl border-b border-white/10 px-4 sm:px-6 py-2 flex items-center justify-between gap-3 z-30 shrink-0 sticky top-0">
         <div className="flex items-center space-x-3 sm:space-x-4 min-w-0">
@@ -316,7 +316,7 @@ export default function CustomerDashboardLayout({ apiBaseUrl = '' }) {
           </button>
         </div>
       </header>
-      <main key={activeServerId} className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main key={activeServerId} className={wide ? 'flex-1 w-full p-2 sm:p-3' : 'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8'}>
         {component}
       </main>
     </div>
@@ -378,7 +378,8 @@ export default function CustomerDashboardLayout({ apiBaseUrl = '' }) {
     if (activeTab === 'email') {
       return renderHubSubView(
         <EmailManager apiBaseUrl={apiBaseUrl} />,
-        'Domain Email Inbox'
+        'Domain Email Inbox',
+        true
       )
     }
 

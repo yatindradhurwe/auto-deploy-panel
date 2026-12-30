@@ -1439,7 +1439,7 @@ router.get('/email/attachment', async (req, res) => {
 })
 
 router.post('/email/read-mark', mailHandler((req, orgId) =>
-  mail.markMessage(req.body.mailbox, req.body.folder || 'inbox', req.body.messageId, { read: req.body.read }, orgId)))
+  mail.markMessage(req.body.mailbox, req.body.folder || 'inbox', req.body.messageId, { read: req.body.read, flagged: req.body.flagged }, orgId)))
 
 router.post('/email/messages/delete', mailHandler((req, orgId) =>
   mail.deleteMessage(req.body.mailbox, req.body.folder || 'inbox', req.body.messageId, orgId)))

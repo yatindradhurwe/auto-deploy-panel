@@ -58,6 +58,8 @@ export default {
         slate: scale('slate'),
         white: v('white'),
         onaccent: '#ffffff',
+        // Mail screens: variables in index.css (.gm), one set per theme
+        gm: Object.fromEntries(['bg', 'surface', 'text', 'sub', 'line', 'read', 'hover', 'search', 'active', 'onactive', 'compose', 'oncompose', 'primary', 'onprimary', 'star', 'danger', 'dangerbg', 'ok', 'okbg', 'warn', 'warnbg', 'bar'].map((n) => [n, `var(--gm-${n})`])),
         ...Object.fromEntries(ACCENTS.map((a) => [a, scale(a)])),
         brand: {
           50: '#f0f9ff',
@@ -72,6 +74,7 @@ export default {
         8.5: '2.125rem'
       },
       fontFamily: {
+        gm: ['"Google Sans"', 'Roboto', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace']
       }

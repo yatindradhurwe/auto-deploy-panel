@@ -20,7 +20,7 @@ import { getConnection as getDnsConnection, applyEmailDns } from './dns-provider
  *   /var/vmail/<domain>/<user>/                                    (Maildir, read by the webmail)
  */
 
-const VMAIL_ROOT = '/var/vmail'
+const VMAIL_ROOT = process.env.AUTODEPLOY_VMAIL_ROOT || '/var/vmail' // overridden by tests only
 const VMAIL_UID = 5000
 const POSTFIX_DIR = '/etc/postfix'
 const DOVECOT_USERS = '/etc/dovecot/panel-users'
@@ -610,6 +610,27 @@ async function parseHeadersOnly(file) {
 
 const addrText = (a) => a?.text || ''
 
+const PREVIEW_BYTES = 65536
+
+/** The first words of a message and whether it carries attachments, from the start of the file only. */
+async function messagePreview(file) {
+  try {
+    const fd = fs.openSync(file, 'r')
+    let buf
+    try {
+      buf = Buffer.alloc(Math.min(PREVIEW_BYTES, fs.fstatSync(fd).size))
+      fs.readSync(fd, buf, 0, buf.length, 0)
+    } finally {
+      fs.closeSync(fd)
+    }
+    const parsed = await simpleParser(buf, { skipTextToHtml: true, skipImageLinks: true })
+    const snippet = (parsed.text || '').replace(/\[?https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)
+    return { snippet, hasAttachments: (parsed.attachments || []).some(a => !a.related) }
+  } catch {
+    return { snippet: '', hasAttachments: false }
+  }
+}
+
 export async function listMessages(email, { folder = 'inbox', page = 1, pageSize = 50, search = '' } = {}, orgId) {
   assertMailbox(email, orgId)
   const dir = folderDir(email, folder)
@@ -643,6 +664,8 @@ export async function listMessages(email, { folder = 'inbox', page = 1, pageSize
   } else {
     messages = await Promise.all(files.slice((page - 1) * pageSize, page * pageSize).map(summarize))
   }
+  const byId = new Map(files.map(f => [f.id, f]))
+  messages = await Promise.all(messages.map(async m => ({ ...m, ...(await messagePreview(byId.get(m.id).full)) })))
   return { messages, total, unread, page, pageSize }
 }
 
@@ -663,6 +686,7 @@ export async function getMessage(email, folder, id, orgId) {
   return {
     id,
     folder,
+    flagged: f.flagged,
     from: addrText(parsed.from),
     to: addrText(parsed.to),
     cc: addrText(parsed.cc),
@@ -686,10 +710,12 @@ export async function getAttachment(email, folder, id, index, orgId) {
   return { filename: a.filename || 'attachment', contentType: a.contentType || 'application/octet-stream', content: a.content }
 }
 
-export async function markMessage(email, folder, id, { read }, orgId) {
+/** Marks a message read (default) or unread; with `flagged`, stars or unstars it and leaves read alone. */
+export async function markMessage(email, folder, id, { read, flagged }, orgId) {
   assertMailbox(email, orgId)
   const f = findMessageFile(folderDir(email, folder), id)
-  setFlag(f, 'S', read !== false)
+  if (typeof flagged === 'boolean') setFlag(f, 'F', flagged)
+  else setFlag(f, 'S', read !== false)
   return { message: 'Updated.' }
 }
 

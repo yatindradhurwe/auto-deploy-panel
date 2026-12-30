@@ -134,3 +134,22 @@ html.theme-switching *::after {
   margin-top: auto;
   margin-bottom: auto;
 }
+
+/* Mail screens (components/mail): a clean inbox palette, light and dark */
+.gm {
+  --gm-bg: #1b1b1c; --gm-surface: #111112; --gm-text: #e8eaed; --gm-sub: #a8adb3; --gm-line: #2c2e31;
+  --gm-read: #17181a; --gm-hover: #26282b; --gm-search: #2a2c30; --gm-active: #0b4a75; --gm-onactive: #c8e6ff;
+  --gm-compose: #c2e7ff; --gm-oncompose: #001d35; --gm-primary: #a8c7fa; --gm-onprimary: #062e6f; --gm-star: #fdd663;
+  --gm-danger: #f2b8b5; --gm-dangerbg: #4a1d1b; --gm-ok: #81c995; --gm-okbg: #16351f; --gm-warn: #fdd663; --gm-warnbg: #3d3012; --gm-bar: #2d2f33;
+  color: var(--gm-text);
+  letter-spacing: normal;
+  font-feature-settings: normal;
+}
+[data-theme='light'] .gm {
+  --gm-bg: #f6f8fc; --gm-surface: #ffffff; --gm-text: #1f1f1f; --gm-sub: #5f6368; --gm-line: #e6e9ee;
+  --gm-read: #f2f6fc; --gm-hover: #e9edf3; --gm-search: #eaf1fb; --gm-active: #d3e3fd; --gm-onactive: #001d35;
+  --gm-compose: #c2e7ff; --gm-oncompose: #001d35; --gm-primary: #0b57d0; --gm-onprimary: #ffffff; --gm-star: #f4b400;
+  --gm-danger: #b3261e; --gm-dangerbg: #fce8e6; --gm-ok: #137333; --gm-okbg: #e6f4ea; --gm-warn: #8a5000; --gm-warnbg: #fef3d6; --gm-bar: #f2f6fc;
+}
+.gm h1, .gm h2, .gm h3 { letter-spacing: normal; }
+[data-theme] .gm input::placeholder, [data-theme] .gm textarea::placeholder { color: var(--gm-sub); }
