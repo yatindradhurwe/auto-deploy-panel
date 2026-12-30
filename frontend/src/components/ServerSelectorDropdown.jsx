@@ -1,7 +1,21 @@
 import React, { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Server, ChevronDown, Plus, Check, Globe, Cpu, Activity, RefreshCw, Layers, Cloud } from 'lucide-react'
 import { useServers } from '../store/ServersContext'
 import CloudServerFields, { cloudServerPayload, emptyCloudLogin } from './CloudServerFields'
+
+const emptyServer = {
+  name: '',
+  ipAddress: '',
+  port: 22,
+  username: 'root',
+  password: '',
+  domain: '',
+  provider: 'cpanel',
+  ftpHost: '',
+  ftpUser: '',
+  ftpPassword: ''
+}
 
 /**
  * Server picker backed by the servers store. `activeServerId` / `onServerSelect` are optional
@@ -18,18 +32,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
 
   // New server form state
   const [serverType, setServerType] = useState('vps')
-  const [newServer, setNewServer] = useState({
-    name: '',
-    ipAddress: '',
-    port: 22,
-    username: 'root',
-    password: '',
-    domain: '',
-    provider: 'cpanel',
-    ftpHost: '',
-    ftpUser: '',
-    ftpPassword: ''
-  })
+  const [newServer, setNewServer] = useState(emptyServer)
   const [cloudLogin, setCloudLogin] = useState(emptyCloudLogin)
 
   const currentServer = servers.find(s => s.id === activeServerId) || servers[0] || {
@@ -45,9 +48,14 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
     setAdding(true)
     setAddError(null)
     try {
-      const data = await connectServer(serverType === 'cloud' ? cloudServerPayload(newServer, cloudLogin) : { ...newServer, serverType })
+      const { name, ipAddress, provider } = newServer
+      const payload = serverType === 'cloud' ? cloudServerPayload(newServer, cloudLogin)
+        : serverType === 'vps' ? { ...newServer, serverType }
+        : { name, ipAddress, provider, serverType }
+      const data = await connectServer(payload)
       setShowAddModal(false)
       setCloudLogin(emptyCloudLogin)
+      setNewServer(emptyServer)
       if (onSelectOverride && data.server?.id) onSelectOverride(data.server.id)
     } catch (err) {
       setAddError(err.message || 'Could not connect to the server.')
@@ -138,8 +146,8 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
         </div>
       )}
 
-      {/* Add New Server Modal */}
-      {showAddModal && (
+      {/* Add New Server Modal: on <body>, because the header's backdrop-blur would clip a fixed overlay */}
+      {showAddModal && createPortal(
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold text-white mb-1">Connect Server Node</h3>
@@ -197,6 +205,49 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
               </div>
               )}
 
+              {serverType === 'vps' && (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="vps-username" className="block text-slate-300 mb-1 font-semibold">SSH Username</label>
+                      <input
+                        id="vps-username"
+                        type="text"
+                        required
+                        autoComplete="off"
+                        value={newServer.username}
+                        onChange={(e) => setNewServer({ ...newServer, username: e.target.value })}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="vps-port" className="block text-slate-300 mb-1 font-semibold">SSH Port</label>
+                      <input
+                        id="vps-port"
+                        type="number"
+                        min="1"
+                        max="65535"
+                        placeholder="22"
+                        value={newServer.port}
+                        onChange={(e) => setNewServer({ ...newServer, port: e.target.value })}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500 font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="vps-password" className="block text-slate-300 mb-1 font-semibold">SSH Password</label>
+                    <input
+                      id="vps-password"
+                      type="password"
+                      autoComplete="new-password"
+                      value={newServer.password}
+                      onChange={(e) => setNewServer({ ...newServer, password: e.target.value })}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500 font-mono"
+                    />
+                  </div>
+                </>
+              )}
+
               {addError && <div className="p-2.5 rounded-lg bg-rose-950/60 border border-rose-800/60 text-rose-200">{addError}</div>}
               {serverType !== 'shared' && <p className="text-[11px] text-slate-500">The SSH login is tested before the server is saved. Credentials stay on the panel's backend.</p>}
               <div className="flex space-x-3 pt-2">
@@ -217,7 +268,8 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )
