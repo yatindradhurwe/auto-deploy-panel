@@ -117,9 +117,9 @@ Every body has `{ projectPath, domain, name }`.
 | POST | `/detect-stack` | Back-compat alias of `analyze-git`. |
 
 ## Domain email — `/api/studio/email` (admin)
-Results cover the caller's organization; only the super admin console, from the platform organization, sees every organization's mail.
+Results cover the selected server (`X-Server-Id`) and the caller's organization; only the super admin console, from the platform organization, sees every organization's mail.
 
-`GET /status`, `GET /client-config`, `GET|POST /domains`, `POST /domains/update` (catch-all), `POST /domains/delete`, `GET /domains/dns?domain=`, `GET /accounts`, `POST /accounts/create|update|delete`, `GET /messages?mailbox=&folder=&page=&search=`, `GET /message?mailbox=&folder=&id=`, `GET /attachment?…&index=`, `POST /read-mark` (`{ mailbox, folder, messageId, read }`, or `flagged` to star), `POST /messages/delete`, `POST /send` (`{ from, to, cc, subject, text, attachments: [{ filename, contentType, contentBase64 }] }`), `GET /delivery-log?address=`.
+`GET /status`, `GET /client-config`, `GET|POST /domains`, `POST /domains/update` (catch-all), `POST /domains/move` (`{ domain, serverId }`), `POST /domains/delete`, `GET /domains/dns?domain=`, `GET /accounts`, `POST /accounts/create|update|delete`, `GET /messages?mailbox=&folder=&page=&search=`, `GET /message?mailbox=&folder=&id=`, `GET /attachment?…&index=`, `POST /read-mark` (`{ mailbox, folder, messageId, read }`, or `flagged` to star), `POST /messages/delete`, `POST /send` (`{ from, to, cc, subject, text, attachments: [{ filename, contentType, contentBase64 }] }`), `GET /delivery-log?address=`.
 
 ## AI agent — `/api/studio/ai/agent` (admin)
 | Method | Path | Notes |

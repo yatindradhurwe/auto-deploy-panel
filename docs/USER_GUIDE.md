@@ -118,6 +118,8 @@ Available from the dashboard and inside each project's studio. The panel finds d
 
 Owners and admins see only their own organization's mailboxes. Only super admins see everyone's.
 
+Email shows only the selected server's domains and mailboxes; pick **Server** on a domain to list it under another one. One mail server, on the panel machine, delivers mail for all of them.
+
 Tabs across the top: **Webmail**, **Mailboxes**, **Domains & DNS**, **Delivery log** and **Mail app settings**.
 
 - **Mailboxes** — create `you@yourdomain.com` with a password and quota; edit, suspend or delete (stored mail is archived, not erased). **Mail app settings** shows the IMAP / POP3 / SMTP settings for Outlook, Apple Mail, phones and apps.

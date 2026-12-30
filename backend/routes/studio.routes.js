@@ -32,6 +32,7 @@ import {
 } from '../services/db.service.js'
 import { executeProjectAutoUpdate } from '../services/autoupdate.service.js'
 import * as mail from '../services/mail.service.js'
+import { belongsToServer } from '../services/server-scope.service.js'
 import * as dnsProvider from '../services/dns-provider.service.js'
 import * as projectAgent from '../services/project-agent.service.js'
 import * as mobileApp from '../services/mobile-app.service.js'
@@ -95,6 +96,19 @@ const withHost = (fn) => async (req, res) => {
   } catch (err) {
     if (!res.headersSent) res.status(err.status || 500).json({ success: false, error: err.message })
   }
+}
+
+/** The selected server's auto-update and webhook entries. Older entries name only the project, so its settings decide. */
+function serverWebhookLogs(req) {
+  const configs = getAllProjectAutoUpdateConfigs()
+  return getWebhookAuditLogs().filter(l => belongsToServer(l.serverId ? l : { ...l, serverId: configs[l.appName]?.serverId }, req.tenant?.server))
+}
+
+/** Auto-update settings are stored by project name: the server that already uses the name, when it is not the selected one. */
+function otherServersConfig(req, appName) {
+  const config = getAllProjectAutoUpdateConfigs()[appName]
+  if (!config || belongsToServer(config, req.tenant?.server)) return null
+  return config.serverId ? (getServerById(config.serverId)?.name || 'another server') : 'another server'
 }
 
 const PANEL_ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)))
@@ -368,7 +382,7 @@ router.all('/cron/list', withHost(async (req, res, host) => {
  */
 router.get('/webhooks/logs', (req, res) => {
   const orgId = req.tenant?.organizationId || 'org-default'
-  const logs = getWebhookAuditLogs()
+  const logs = serverWebhookLogs(req)
 
   // Only the super admin console sees other organizations' entries (and old ones saved without an organization)
   if (!isSuperSession(req)) {
@@ -842,7 +856,7 @@ router.post('/project-settings/email-auto', withHost(async (req, res, host) => {
   if (!['super', 'owner'].includes(req.studioAccess?.level)) return res.status(403).json({ success: false, error: 'Only organization owners and admins can create mailboxes.' })
   const dir = await requireProjectDir(host, req.body.projectPath)
   const domain = String(req.body.domain || '').trim().toLowerCase()
-  const box = await withMailScope(req, (orgId) => mail.provisionAppMailbox(domain, orgId))
+  const box = await withMailScope(req, (orgId) => mail.provisionAppMailbox(domain, orgId), { anyServer: true })
   const { smtp } = box
   await saveSection(host, req.tenant?.server || null, dir, {
     section: 'email',
@@ -1285,7 +1299,9 @@ router.post('/cron/save', withHost(async (req, res, host) => {
  */
 router.get('/autoupdate/config/:appName', authenticateToken, (req, res) => {
   const { appName } = req.params
-  const config = getProjectAutoUpdateConfig(appName)
+  // Another server's project of the same name: this one has no settings yet
+  const saved = getProjectAutoUpdateConfig(appName)
+  const config = otherServersConfig(req, appName) ? { appName, enabled: false, autoSyncInterval: 5, branch: '', gitRepoUrl: '', projectPath: `/var/www/${appName}`, host: '', webhookSecret: '', lastAutoUpdate: null, lastStatus: 'never' } : saved
   res.json({ success: true, config })
 })
 
@@ -1298,6 +1314,9 @@ router.post('/autoupdate/config', authenticateToken, (req, res) => {
   if (!appName || !/^[a-zA-Z0-9._-]{1,100}$/.test(String(appName))) {
     return res.status(400).json({ success: false, error: 'A valid appName is required' })
   }
+
+  const taken = otherServersConfig(req, appName)
+  if (taken) return res.status(409).json({ success: false, error: `Auto-update for a project named '${appName}' is already set up on ${taken}. Rename one of the projects' PM2 apps to use auto-update on both.` })
 
   const existing = getProjectAutoUpdateConfig(appName)
   const server = req.tenant?.server || null
@@ -1330,6 +1349,8 @@ router.post('/autoupdate/trigger-now', authenticateToken, async (req, res) => {
   if (!appName) {
     return res.status(400).json({ error: 'appName is required' })
   }
+  const taken = otherServersConfig(req, appName)
+  if (taken) return res.status(404).json({ success: false, error: `Auto-update for '${appName}' belongs to ${taken}. Select that server first.` })
 
   try {
     const result = await executeProjectAutoUpdate(appName, 'manual', { pusher: 'Studio Admin' })
@@ -1344,7 +1365,7 @@ router.post('/autoupdate/trigger-now', authenticateToken, async (req, res) => {
  * List all configured project auto-updaters
  */
 router.get('/autoupdate/list', authenticateToken, (req, res) => {
-  const configs = getAllProjectAutoUpdateConfigs()
+  const configs = Object.fromEntries(Object.entries(getAllProjectAutoUpdateConfigs()).filter(([, c]) => belongsToServer(c, req.tenant?.server)))
   res.json({ success: true, configs })
 })
 
@@ -1353,17 +1374,19 @@ router.get('/autoupdate/list', authenticateToken, (req, res) => {
  * Fetch audit trail logs for auto-updates and webhooks
  */
 router.get('/autoupdate/history', authenticateToken, (req, res) => {
-  const history = getWebhookAuditLogs()
+  const history = serverWebhookLogs(req)
   res.json({ success: true, history })
 })
 
 /**
  * Domain email (Postfix + Dovecot + OpenDKIM) — see services/mail.service.js
  */
-// Organization admins work with their own organization's mail; the super admin console, from the platform organization, with all of it
-const withMailScope = (req, fn) => {
+// Only the selected server's mail. Organization admins work with their own organization's; the super
+// admin console, from the platform organization, with every organization's on that server
+const withMailScope = (req, fn, { anyServer = false } = {}) => {
+  if (req.tenant?.serverMissing) throw Object.assign(new Error('The selected server was not found. It may have been removed; select another server.'), { status: 404 })
   const orgId = req.tenant?.organizationId || 'org-default'
-  return isSuperSession(req) && orgId === 'org-default' ? mail.forAllOrganizations(() => fn(orgId)) : fn(orgId)
+  return mail.withScope({ allOrganizations: isSuperSession(req) && orgId === 'org-default', server: req.tenant?.server || null, anyServer }, () => fn(orgId))
 }
 
 const mailHandler = (fn) => async (req, res) => {
@@ -1385,6 +1408,8 @@ router.post('/email/domains', mailHandler(async (req, orgId) =>
 
 router.post('/email/domains/update', mailHandler(async (req, orgId) =>
   ({ domain: await mail.updateDomain(req.body.domain, req.body, orgId), message: 'Domain updated.' })))
+
+router.post('/email/domains/move', mailHandler((req, orgId) => mail.moveDomain(req.body.domain, String(req.body.serverId || ''), orgId)))
 
 router.post('/email/domains/delete', mailHandler((req, orgId) => mail.removeDomain(req.body.domain, orgId)))
 

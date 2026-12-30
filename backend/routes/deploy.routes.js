@@ -6,6 +6,7 @@ import { initUpload, appendChunk, completeUpload, analyzeGitRepo, listGitBranche
 import { diagnoseDeploymentError, executeSshPatch } from '../services/ai.service.js'
 import { recordTemplateDeploy } from '../services/template.service.js'
 import { isSuperSession } from '../services/project-access.service.js'
+import { belongsToServer } from '../services/server-scope.service.js'
 import { checkEntitlement } from '../services/subscription.service.js'
 import { inspectExternalPostgres } from '../services/database.service.js'
 import { inspectSupabaseStorage } from '../services/supabase-storage.service.js'
@@ -494,7 +495,9 @@ router.post('/deploy', async (req, res) => {
           const ownerUserId = req.user?.id || 'admin-001'
           const existing = getProjectAutoUpdateConfig(cfg.appName)
           const existingOwner = existing && existing.updatedAt ? (existing.ownerUserId || 'admin-001') : null
-          if (!existingOwner || existingOwner === ownerUserId) {
+          // Settings are stored by project name: never take over those of a same-named project on another server
+          const otherServer = existing?.updatedAt && !belongsToServer(existing, req.tenant?.server)
+          if (!otherServer && (!existingOwner || existingOwner === ownerUserId)) {
             saveProjectAutoUpdateConfig(cfg.appName, {
               enabled: true,
               autoSyncInterval: 5,

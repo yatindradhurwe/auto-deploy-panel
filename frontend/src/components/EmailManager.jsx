@@ -34,7 +34,7 @@ const readFileBase64 = (file) => new Promise((resolve, reject) => {
 /** Domain email: a webmail inbox plus the mailbox, DNS and delivery pages. Screens live in ./mail. */
 export default function EmailManager() {
   const { token: jwtToken } = useAuth()
-  const { activeServer } = useServers()
+  const { activeServer, servers } = useServers()
   const [tab, setTab] = useState('webmail') // webmail | mailboxes | domains | log | apps
   const [status, setStatus] = useState(null)
   const [domains, setDomains] = useState([])
@@ -297,6 +297,18 @@ export default function EmailManager() {
     }
   }
 
+  const moveDomain = async (domain, server) => {
+    if (!window.confirm(`List ${domain} and its mailboxes under ${server.name} instead of ${activeServer?.name || 'this server'}? Mail keeps working as before.`)) return
+    try {
+      const data = await api('/domains/move', { method: 'POST', body: { domain, serverId: server.id } })
+      flash(data.message)
+      if (dnsDomain === domain) { setDnsDomain(null); setDnsInfo(null) }
+      loadAll()
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+
   const handleCatchAll = async (domain, catchAll) => {
     try {
       const data = await api('/domains/update', { method: 'POST', body: { domain, catchAll } })
@@ -524,7 +536,7 @@ export default function EmailManager() {
   const folderLabel = FOLDERS.find((f) => f.id === folder)?.label
 
   const m = {
-    status, serverReady, accounts, activeAccounts, domains, clientConfig, loading, copied, copy, showPassword, setShowPassword, generatePassword,
+    activeServer, servers, moveDomain, status, serverReady, accounts, activeAccounts, domains, clientConfig, loading, copied, copy, showPassword, setShowPassword, generatePassword,
     setShowCreate, startEdit, toggleSuspend, handleDelete, openMailbox,
     newDomain, setNewDomain, handleAddDomain, handleRemoveDomain, handleCatchAll, dnsDomain, dnsInfo, dnsLoading, openDns,
     dnsConn, dnsForm, setDnsForm, dnsBusy, dnsRun, connectDns, disconnectDns, autoDnsAll, autoDnsOne,
@@ -616,7 +628,7 @@ export default function EmailManager() {
           {tab === 'webmail' && (activeAccounts.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 text-center text-sm text-gm-sub">
               <Mail className="w-16 h-16 opacity-40" />
-              {loading ? 'Loading your mail…' : <>You need an active mailbox to read and send mail.<Btn kind="primary" onClick={() => setTab('mailboxes')}>Go to mailboxes</Btn></>}
+              {loading ? 'Loading your mail…' : <>There is no active mailbox on {activeServer?.name || 'this server'} yet.<Btn kind="primary" onClick={() => setTab('mailboxes')}>Go to mailboxes</Btn></>}
             </div>
           ) : openMessage ? <MailReader key={openMessage.id} m={m} /> : <MailList m={m} />)}
           {tab === 'mailboxes' && <Mailboxes m={m} />}

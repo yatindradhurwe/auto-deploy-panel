@@ -28,10 +28,10 @@ function ServerStatus({ m }) {
 
 export function Mailboxes({ m }) {
   return (
-    <Page title="Mailboxes" subtitle="Email addresses on this mail server." action={<Btn kind="primary" onClick={() => m.setShowCreate(true)}><Plus className="w-4 h-4" /> New mailbox</Btn>}>
+    <Page title="Mailboxes" subtitle={`Email addresses of ${m.activeServer?.name || 'this server'}. Sending and receiving is handled by the panel's mail server.`} action={<Btn kind="primary" onClick={() => m.setShowCreate(true)}><Plus className="w-4 h-4" /> New mailbox</Btn>}>
       <ServerStatus m={m} />
       <Card className="divide-y divide-gm-line overflow-hidden">
-        {m.accounts.length === 0 && <div className="p-10 text-center text-sm text-gm-sub">{m.loading ? 'Loading…' : 'No mailboxes yet. Create one, for example info@yourdomain.com.'}</div>}
+        {m.accounts.length === 0 && <div className="p-10 text-center text-sm text-gm-sub">{m.loading ? 'Loading…' : `No mailboxes on ${m.activeServer?.name || 'this server'} yet. Create one, for example info@yourdomain.com.`}</div>}
         {m.accounts.map((acc) => {
           const pct = Math.min(100, (acc.usedMb / (acc.quotaMb || 1)) * 100)
           const [tone, label] = STATUS[acc.status] || ['plain', acc.status]
@@ -190,7 +190,7 @@ function DnsRecords({ m }) {
 
 export function Domains({ m }) {
   return (
-    <Page title="Domains & DNS">
+    <Page title="Domains & DNS" subtitle={`Mail domains of ${m.activeServer?.name || 'this server'}.`}>
       <DnsProvider m={m} />
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-5 items-start">
         <Card className="xl:col-span-2 overflow-hidden">
@@ -198,7 +198,7 @@ export function Domains({ m }) {
             <input required aria-label="New domain" value={m.newDomain} onChange={(e) => m.setNewDomain(e.target.value)} placeholder="yourdomain.com" className={fieldCls} />
             <Btn kind="primary" type="submit"><Plus className="w-4 h-4" /> Add</Btn>
           </form>
-          {m.domains.length === 0 && <div className="p-6 text-sm text-gm-sub text-center">No mail domains yet.</div>}
+          {m.domains.length === 0 && <div className="p-6 text-sm text-gm-sub text-center">No mail domains on {m.activeServer?.name || 'this server'} yet.</div>}
           <div className="divide-y divide-gm-line">
             {m.domains.map((d) => (
               <div key={d.domain} className={`p-4 ${m.dnsDomain === d.domain ? 'bg-gm-active text-gm-onactive' : ''}`}>
@@ -214,6 +214,13 @@ export function Domains({ m }) {
                     {m.activeAccounts.map((a) => <option key={a.id} value={a.email}>Send to {a.email}</option>)}
                   </select>
                 </label>
+                {m.servers.some((s) => s.id !== m.activeServer?.id && s.organizationId === d.organizationId) && (
+                  <label className="flex items-center gap-2 mt-2 text-xs"><span className="whitespace-nowrap">Server</span>
+                    <select value={m.activeServer?.id || ''} onChange={(e) => m.moveDomain(d.domain, m.servers.find((s) => s.id === e.target.value))} className="flex-1 min-w-0 h-8 px-2 rounded-lg bg-gm-surface text-gm-text border border-gm-line">
+                      {m.servers.filter((s) => s.id === m.activeServer?.id || s.organizationId === d.organizationId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </label>
+                )}
                 {!d.dkimReady && <div className="mt-2"><Chip tone="warn">DKIM key pending</Chip></div>}
               </div>
             ))}
@@ -229,7 +236,7 @@ const LOG_TONES = { sent: 'ok', deferred: 'warn', bounced: 'bad' }
 
 export function DeliveryLog({ m }) {
   return (
-    <Page title="Delivery log" subtitle="Every delivery attempt. Deferred mail is retried automatically; bounced mail failed for good, and the detail says why.">
+    <Page title="Delivery log" subtitle="Every delivery attempt for this server's domains. Deferred mail is retried automatically; bounced mail failed for good, and the detail says why.">
       <form onSubmit={(e) => { e.preventDefault(); m.loadLog() }} className="flex items-center gap-2 max-w-xl">
         <div className="relative flex-1"><Search className="w-4 h-4 text-gm-sub absolute left-4 top-1/2 -translate-y-1/2" /><input aria-label="Filter by address" value={m.logFilter} onChange={(e) => m.setLogFilter(e.target.value)} placeholder="Filter by address" className="w-full h-10 pl-11 pr-4 rounded-full bg-gm-search text-sm focus:outline-none focus:ring-2 focus:ring-gm-primary" /></div>
         <IconBtn label="Refresh" type="submit"><RefreshCw className={`w-[18px] h-[18px] ${m.logLoading ? 'animate-spin' : ''}`} /></IconBtn>

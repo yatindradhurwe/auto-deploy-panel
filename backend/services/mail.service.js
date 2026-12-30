@@ -8,7 +8,9 @@ import { execFile } from 'child_process'
 import bcrypt from 'bcryptjs'
 import { simpleParser } from 'mailparser'
 import MailComposer from 'nodemailer/lib/mail-composer/index.js'
-import { readDb, writeDb } from './db.service.js'
+import { readDb, writeDb, getServerById } from './db.service.js'
+import { isLocalServer } from './host.service.js'
+import { belongsToServer } from './server-scope.service.js'
 import { getConnection as getDnsConnection, applyEmailDns } from './dns-provider.service.js'
 
 /**
@@ -48,13 +50,24 @@ function run(cmd, args, { input = null, timeout = 30000 } = {}) {
 }
 
 /**
- * Every call sees only the given organization's mail, the platform organization included. Only calls
- * made inside `forAllOrganizations` (super admin console) or without an organization (startup) see all.
+ * Every call sees only the given organization's mail, the platform organization included, and inside
+ * `withScope` only what belongs to the selected server. Scope options:
+ *  - allOrganizations  super admin console: every organization's mail
+ *  - server            the selected server; new domains are recorded on it
+ *  - anyServer         look at every server's domains, still recording new ones on `server`
+ * Without a scope and organization (startup) everything is visible.
  */
-const everyOrg = new AsyncLocalStorage()
-export const forAllOrganizations = (fn) => everyOrg.run(true, fn)
-const isOrgScoped = (orgId) => !!orgId && !everyOrg.getStore()
+const scope = new AsyncLocalStorage()
+export const withScope = (options, fn) => scope.run(options, fn)
+const isOrgScoped = (orgId) => !!orgId && !scope.getStore()?.allOrganizations
 const inOrg = (item, orgId) => !isOrgScoped(orgId) || item.organizationId === orgId
+const onServer = (record) => {
+  const { server, anyServer } = scope.getStore() || {}
+  return anyServer || belongsToServer(record, server)
+}
+const domainVisible = (record, orgId) => inOrg(record, orgId) && onServer(record)
+/** A mailbox lives where its domain does. */
+const accountVisible = (account, orgId, db) => inOrg(account, orgId) && onServer((db.emailDomains || []).find(d => d.domain === account.domain) || account)
 
 // ---------------------------------------------------------------------------------------------
 // Server status & settings
@@ -292,7 +305,7 @@ export async function autoConfigureAllDns(orgId, opts = {}) {
 export function listDomains(orgId) {
   const db = readDb()
   const accounts = db.emailAccounts || []
-  return (db.emailDomains || []).filter(d => inOrg(d, orgId)).map(d => ({
+  return (db.emailDomains || []).filter(d => domainVisible(d, orgId)).map(d => ({
     ...d,
     mailboxes: accounts.filter(a => a.domain === d.domain).length,
     dkimReady: !!readDkimPublicKey(d.domain, d.dkimSelector)
@@ -306,9 +319,13 @@ export async function addDomain(domain, orgId) {
   db.emailDomains ||= []
   let record = db.emailDomains.find(d => d.domain === domain)
   if (record && !inOrg(record, orgId)) throw httpError(409, 'This domain is registered to another organization.')
+  if (record && !onServer(record)) {
+    const owner = getServerById(record.serverId)
+    throw httpError(409, `${domain} is already set up on ${owner ? `the server "${owner.name}"` : 'the panel server'}. Select that server to manage it, or move the domain here from its Domains & DNS page.`)
+  }
   const isNew = !record
   if (!record) {
-    record = { domain, organizationId: orgId || 'org-default', dkimSelector: DKIM_SELECTOR, catchAll: null, createdAt: new Date().toISOString() }
+    record = { domain, organizationId: orgId || 'org-default', serverId: scope.getStore()?.server?.id || null, dkimSelector: DKIM_SELECTOR, catchAll: null, createdAt: new Date().toISOString() }
     db.emailDomains.push(record)
     writeDb(db)
   }
@@ -321,7 +338,7 @@ export async function addDomain(domain, orgId) {
 
 export async function updateDomain(domain, { catchAll }, orgId) {
   const db = readDb()
-  const record = (db.emailDomains || []).find(d => d.domain === domain && inOrg(d, orgId))
+  const record = (db.emailDomains || []).find(d => d.domain === domain && domainVisible(d, orgId))
   if (!record) throw httpError(404, 'Domain not found.')
   if (catchAll) {
     catchAll = String(catchAll).trim().toLowerCase()
@@ -333,9 +350,21 @@ export async function updateDomain(domain, { catchAll }, orgId) {
   return record
 }
 
+/** Lists the domain (and its mailboxes) under another server of the same organization. Mail delivery is not affected. */
+export function moveDomain(domain, serverId, orgId) {
+  const db = readDb()
+  const record = (db.emailDomains || []).find(d => d.domain === domain && domainVisible(d, orgId))
+  if (!record) throw httpError(404, 'Domain not found.')
+  const server = getServerById(serverId)
+  if (!server || (server.organizationId || 'org-default') !== (record.organizationId || 'org-default')) throw httpError(400, 'Choose one of the organization\'s servers.')
+  record.serverId = server.id
+  writeDb(db)
+  return { message: `${domain} is now listed under ${server.name}.` }
+}
+
 export async function removeDomain(domain, orgId) {
   const db = readDb()
-  const record = (db.emailDomains || []).find(d => d.domain === domain && inOrg(d, orgId))
+  const record = (db.emailDomains || []).find(d => d.domain === domain && domainVisible(d, orgId))
   if (!record) throw httpError(404, 'Domain not found.')
   if ((db.emailAccounts || []).some(a => a.domain === domain)) throw httpError(409, 'Delete the mailboxes on this domain first.')
   db.emailDomains = db.emailDomains.filter(d => d !== record && d.domain !== domain)
@@ -441,7 +470,8 @@ const publicAccount = (a) => {
 }
 
 export async function listAccounts(orgId) {
-  const accounts = (readDb().emailAccounts || []).filter(a => inOrg(a, orgId))
+  const db = readDb()
+  const accounts = (db.emailAccounts || []).filter(a => accountVisible(a, orgId, db))
   return Promise.all(accounts.map(async a => ({ ...publicAccount(a), usedMb: await dirSizeMb(mailDir(a.email)) })))
 }
 
@@ -506,7 +536,7 @@ export async function provisionAppMailbox(domain, orgId) {
 }
 
 function findAccount(db, idOrEmail, orgId) {
-  const a = (db.emailAccounts || []).find(x => (x.id === idOrEmail || x.email === idOrEmail) && inOrg(x, orgId))
+  const a = (db.emailAccounts || []).find(x => (x.id === idOrEmail || x.email === idOrEmail) && accountVisible(x, orgId, db))
   if (!a) throw httpError(404, 'Mailbox not found.')
   return a
 }
@@ -816,12 +846,16 @@ export async function getDeliveryLog({ limit = 100, address = '' } = {}, orgId) 
 
   // Limit to addresses the caller's organization owns
   const db = readDb()
-  const own = new Set((db.emailAccounts || []).filter(a => inOrg(a, orgId)).map(a => a.email))
-  const ownDomains = new Set((db.emailDomains || []).filter(d => inOrg(d, orgId)).map(d => d.domain))
+  const own = new Set((db.emailAccounts || []).filter(a => accountVisible(a, orgId, db)).map(a => a.email))
+  const ownDomains = new Set((db.emailDomains || []).filter(d => domainVisible(d, orgId)).map(d => d.domain))
   const visible = (addr) => own.has(addr) || ownDomains.has(addr.split('@')[1])
+  // The super admin also sees mail of no registered domain (system mail), on the machine that sends it
+  const server = scope.getStore()?.server
+  const seesSystemMail = !isOrgScoped(orgId) && (!server || isLocalServer(server))
+  const known = new Set((db.emailDomains || []).map(d => d.domain))
   const needle = String(address || '').toLowerCase()
   const filtered = entries
-    .filter(e => !isOrgScoped(orgId) || visible(e.from) || visible(e.to))
+    .filter(e => visible(e.from) || visible(e.to) || (seesSystemMail && !known.has(e.from.split('@')[1]) && !known.has(e.to.split('@')[1])))
     .filter(e => !needle || e.from.toLowerCase().includes(needle) || e.to.toLowerCase().includes(needle))
   return { entries: filtered.slice(-Math.min(Number(limit) || 100, 500)).reverse() }
 }
