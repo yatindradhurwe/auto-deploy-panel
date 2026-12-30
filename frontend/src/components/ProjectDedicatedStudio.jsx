@@ -3,7 +3,7 @@ import {
   ArrowLeft, ExternalLink, RefreshCw, Send, Sparkles, Bot, Code, Globe,
   Smartphone, Monitor, Play, CheckCircle2, ShieldAlert, Cpu, Database, Key,
   Activity, Layers, FileCode, Plus, Check, CheckCheck, Upload, GitCommit,
-  Terminal, ChevronRight, X, AlertCircle, Eye, Sliders, Shield, Zap, FolderGit2, Trash2, Settings, Server
+  Terminal, ChevronRight, X, AlertCircle, Eye, Sliders, Shield, Zap, FolderGit2, Trash2, Settings, MoreHorizontal, TerminalSquare
 } from 'lucide-react'
 import CodeStudio from './CodeStudio'
 import ProjectAgentPanel from './ProjectAgentPanel'
@@ -16,7 +16,18 @@ import ProjectSettingsModal from './ProjectSettingsModal'
 import { useAuth } from '../store/AuthContext'
 import { useServers } from '../store/ServersContext'
 import ThemeToggle from './ThemeToggle'
+import { Menu, MenuDivider, MenuItem } from './shell/Menu'
 import SshConsole from './SshConsole'
+
+const CANVAS_TABS = [
+  { id: 'preview', label: 'Preview', icon: Globe },
+  { id: 'code', label: 'Code', icon: Code },
+  { id: 'database', label: 'Database', icon: Database },
+  { id: 'env', label: 'Environment', icon: Key },
+  { id: 'logs', label: 'Logs', icon: Activity },
+  { id: 'git', label: 'Git', icon: FolderGit2 },
+  { id: 'ssh', label: 'SSH', icon: TerminalSquare }
+]
 
 export default function ProjectDedicatedStudio({ project, onBackToDashboard }) {
   const { token: jwtToken } = useAuth()
@@ -157,208 +168,58 @@ export default function ProjectDedicatedStudio({ project, onBackToDashboard }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 app-canvas text-slate-100 flex flex-col font-sans overflow-hidden">
-      
-      {/* Top Header Navigation Bar (Fits 100% in Viewport, Icon-Only Project Settings) */}
-      <header className="min-h-[3.5rem] bg-slate-900/90 backdrop-blur-2xl border-b border-white/10 px-3 lg:px-5 py-2 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 z-30 shrink-0 shadow-2xl sticky top-0">
-        
-        {/* Left: Back to Dashboard & Project Breadcrumb */}
-        <div className="flex items-center space-x-2.5 min-w-0">
-          <button
-            onClick={onBackToDashboard}
-            className="h-8.5 px-2.5 bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-white/10 hover:border-cyan-500/40 rounded-xl text-xs font-bold font-mono inline-flex items-center justify-center space-x-1 transition-all cursor-pointer shadow-md backdrop-blur-md shrink-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span className="hidden sm:inline">Dashboard</span>
-          </button>
-
-          <div className="h-4 w-px bg-white/15 hidden sm:block shrink-0"></div>
-
-          <div className="flex items-center space-x-1.5 font-mono text-xs min-w-0">
-            <span className="text-slate-400 font-medium hidden md:inline">Projects</span>
-            <span className="text-slate-600 hidden md:inline">/</span>
-            <span className="font-extrabold text-white flex items-center gap-1.5 tracking-tight text-xs sm:text-sm">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
-              <span className="truncate max-w-[90px] sm:max-w-[140px] md:max-w-[180px] inline-block align-middle">{project?.name || 'Selected Project'}</span>
-            </span>
-            <span className="text-[10px] bg-cyan-950/90 text-cyan-300 border border-cyan-500/30 px-2 py-0.5 rounded-full font-bold uppercase backdrop-blur-md hidden lg:inline-block shrink-0">
-              {project?.type || 'Web App'}
-            </span>
-            <span title={activeServer?.ipAddress || ''} className="text-[10px] bg-slate-900 text-slate-300 border border-white/10 px-2 py-0.5 rounded-full font-bold hidden md:inline-flex items-center gap-1 shrink-0">
-              <Server className="w-3 h-3 text-cyan-400" /> {project?.serverName || activeServer?.name || 'This server'}
-            </span>
+    <div className="bg-slate-950 text-slate-100 flex flex-col font-sans overflow-hidden" style={{ height: 'calc(100dvh - var(--shell-top, 0px))' }}>
+      <header className="shrink-0 z-30 border-b border-slate-800 bg-slate-950 px-2 sm:px-4 flex flex-wrap items-center gap-x-3 xl:h-14">
+        <div className="h-14 flex items-center gap-2 min-w-0 flex-1 xl:flex-none xl:max-w-[17rem]">
+          <button type="button" onClick={onBackToDashboard} aria-label="Back to projects" title="Back to projects" className="btn-icon"><ArrowLeft className="w-[18px] h-[18px]" /></button>
+          <div className="min-w-0">
+            <h1 className="text-sm font-semibold text-white tracking-tight truncate">{project?.name || 'Selected project'}</h1>
+            <p title={activeServer?.ipAddress || ''} className="text-xs text-slate-500 truncate">{project?.type || 'Web app'} on {project?.serverName || activeServer?.name || 'this server'}</p>
           </div>
         </div>
 
-        {/* Center: Canvas View Selector & Device Frame Controls */}
-        <div className="order-last xl:order-none w-full xl:w-auto min-w-0 flex items-center space-x-2 overflow-x-auto scrollbar-none py-0.5 justify-start xl:justify-center">
-          {/* Main View Mode Selector */}
-          <div className="bg-slate-950/90 p-1 rounded-2xl border border-white/10 inline-flex items-center space-x-1 font-mono text-xs backdrop-blur-xl shadow-inner overflow-x-auto scrollbar-none shrink-0">
-            <button
-              onClick={() => setActiveCanvasTab('preview')}
-              className={`h-8 px-3 rounded-xl font-bold inline-flex items-center justify-center space-x-1.5 transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                activeCanvasTab === 'preview'
-                  ? 'bg-gradient-to-r from-cyan-500 via-indigo-600 to-indigo-700 text-onaccent shadow-md shadow-cyan-500/25 ring-1 ring-cyan-400/40'
-                  : 'text-slate-400 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Globe className="w-3.5 h-3.5 shrink-0" />
-              <span>Live Preview</span>
-            </button>
+        <nav aria-label="Project tools" className="order-last xl:order-none w-full xl:w-auto xl:flex-1 min-w-0 -mx-2 sm:-mx-4 xl:mx-0 px-2 sm:px-4 xl:px-0 pb-2 xl:pb-0 flex items-center xl:justify-center gap-0.5 overflow-x-auto no-scrollbar">
+          {CANVAS_TABS.map(({ id, label, icon: Icon }) => {
+            const active = activeCanvasTab === id
+            return (
+              <button key={id} type="button" aria-current={active ? 'page' : undefined} onClick={() => setActiveCanvasTab(id)} className={`h-9 px-3 rounded-lg inline-flex items-center gap-2 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${active ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-white hover:bg-slate-800/60'}`}>
+                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-cyan-400' : ''}`} />{label}
+              </button>
+            )
+          })}
+        </nav>
 
-            <button
-              onClick={() => setActiveCanvasTab('code')}
-              className={`h-8 px-3 rounded-xl font-bold inline-flex items-center justify-center space-x-1.5 transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                activeCanvasTab === 'code'
-                  ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-onaccent shadow-md shadow-purple-600/25 ring-1 ring-purple-400/40'
-                  : 'text-slate-400 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Code className="w-3.5 h-3.5 shrink-0" />
-              <span>Code Studio</span>
-            </button>
-
-            <button
-              onClick={() => setActiveCanvasTab('database')}
-              className={`h-8 px-3 rounded-xl font-bold inline-flex items-center justify-center space-x-1.5 transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                activeCanvasTab === 'database'
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-onaccent shadow-md shadow-emerald-600/25 ring-1 ring-emerald-400/40'
-                  : 'text-slate-400 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Database className="w-3.5 h-3.5 shrink-0" />
-              <span>Database</span>
-            </button>
-
-            <button
-              onClick={() => setActiveCanvasTab('env')}
-              className={`h-8 px-3 rounded-xl font-bold inline-flex items-center justify-center space-x-1.5 transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                activeCanvasTab === 'env'
-                  ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-onaccent shadow-md shadow-amber-600/25 ring-1 ring-amber-400/40'
-                  : 'text-slate-400 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Key className="w-3.5 h-3.5 shrink-0" />
-              <span>.env Keys</span>
-            </button>
-
-            <button
-              onClick={() => setActiveCanvasTab('logs')}
-              className={`h-8 px-3 rounded-xl font-bold inline-flex items-center justify-center space-x-1.5 transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                activeCanvasTab === 'logs'
-                  ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-onaccent shadow-md shadow-indigo-600/25 ring-1 ring-indigo-400/40'
-                  : 'text-slate-400 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Terminal className="w-3.5 h-3.5 shrink-0" />
-              <span>PM2 Logs</span>
-            </button>
-
-            <button
-              onClick={() => setActiveCanvasTab('git')}
-              className={`h-8 px-3 rounded-xl font-bold inline-flex items-center justify-center space-x-1.5 transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                activeCanvasTab === 'git'
-                  ? 'bg-gradient-to-r from-rose-600 to-pink-600 text-onaccent shadow-md shadow-rose-600/25 ring-1 ring-rose-400/40'
-                  : 'text-slate-400 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <FolderGit2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Git Sync</span>
-            </button>
-
-            <button
-              onClick={() => setActiveCanvasTab('ssh')}
-              className={`h-8 px-3 rounded-xl font-bold inline-flex items-center justify-center space-x-1.5 transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
-                activeCanvasTab === 'ssh'
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-onaccent shadow-md shadow-emerald-600/25 ring-1 ring-emerald-400/40'
-                  : 'text-slate-400 hover:text-white hover:bg-white/10'
-              }`}
-            >
-              <Terminal className="w-3.5 h-3.5 shrink-0" />
-              <span>SSH Console</span>
-            </button>
-          </div>
-
-          {/* Device Frame Toggle (Active when preview is selected) */}
+        <div className="h-14 flex items-center gap-1 shrink-0 ml-auto">
           {activeCanvasTab === 'preview' && (
-            <div className="bg-slate-950/90 p-1 rounded-2xl border border-white/10 inline-flex items-center space-x-1 backdrop-blur-xl shrink-0">
-              <button
-                onClick={() => setDeviceMode('desktop')}
-                title="Desktop View (100%)"
-                className={`h-8 w-8 rounded-xl inline-flex items-center justify-center transition-all cursor-pointer shrink-0 ${
-                  deviceMode === 'desktop' ? 'bg-white/20 text-cyan-300 shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Monitor className="w-4 h-4 shrink-0" />
+            <>
+              <button type="button" onClick={() => setDeviceMode(deviceMode === 'mobile' ? 'desktop' : 'mobile')} aria-pressed={deviceMode === 'mobile'} aria-label="Phone-size preview" title={deviceMode === 'mobile' ? 'Show desktop size' : 'Show phone size (375px)'} className={`btn-icon !hidden sm:!inline-flex ${deviceMode === 'mobile' ? '!bg-slate-800 !text-cyan-400' : ''}`}>
+                <Smartphone className="w-[18px] h-[18px]" />
               </button>
-
-              <button
-                onClick={() => setDeviceMode('mobile')}
-                title="Mobile View (375px)"
-                className={`h-8 w-8 rounded-xl inline-flex items-center justify-center transition-all cursor-pointer shrink-0 ${
-                  deviceMode === 'mobile' ? 'bg-white/20 text-cyan-300 shadow-sm' : 'text-slate-400 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Smartphone className="w-4 h-4 shrink-0" />
-              </button>
-            </div>
+              <button type="button" onClick={() => setIframeKey((k) => k + 1)} title="Refresh live preview" aria-label="Refresh live preview" className="btn-icon"><RefreshCw className="w-[18px] h-[18px]" /></button>
+            </>
           )}
-        </div>
-
-        {/* Right: Refresh, Settings (Icon Only), Open Site, Publish & Delete Action Buttons */}
-        <div className="flex items-center space-x-1.5 shrink-0 justify-end ml-auto xl:ml-0">
-          <button
-            onClick={() => setIframeKey((k) => k + 1)}
-            title="Refresh Live Preview"
-            className="h-8.5 w-8.5 bg-slate-900/90 hover:bg-slate-800 text-slate-300 rounded-xl border border-white/10 hover:border-white/20 inline-flex items-center justify-center transition cursor-pointer shadow-md shrink-0"
-          >
-            <RefreshCw className="w-4 h-4 shrink-0" />
-          </button>
-
-          {/* Project Settings Button - Uses Icon Only to preserve horizontal viewport width */}
-          <button
-            onClick={() => setShowSettingsModal(true)}
-            title="Project settings"
-            className="h-8.5 w-8.5 bg-slate-900/90 hover:bg-slate-800 text-cyan-300 border border-white/10 hover:border-cyan-500/40 rounded-xl font-mono text-xs font-bold inline-flex items-center justify-center transition cursor-pointer shadow-md shrink-0"
-          >
-            <Settings className="w-4 h-4 text-cyan-400 shrink-0" />
-          </button>
-
-          <a
-            href={directUrl || undefined}
-            target="_blank"
-            rel="noreferrer"
-            aria-disabled={!directUrl}
-            className="aria-disabled:opacity-40 aria-disabled:pointer-events-none h-8.5 px-2.5 bg-slate-900/90 hover:bg-slate-800 text-cyan-300 border border-white/10 hover:border-cyan-500/40 rounded-xl text-xs font-bold font-mono inline-flex items-center justify-center space-x-1.5 transition shadow-md whitespace-nowrap shrink-0"
-            title="Open Live Website ↗"
-          >
-            <ExternalLink className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span className="hidden xl:inline">Open Site</span>
-          </a>
-
-          <ThemeToggle compact />
-
-          <button
-            onClick={handlePublishServerUpdate}
-            disabled={publishing}
-            className="h-8.5 px-3 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-onaccent font-extrabold rounded-xl text-xs font-mono shadow-lg shadow-cyan-500/20 inline-flex items-center justify-center space-x-1.5 transition transform hover:scale-[1.02] cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-          >
-            <Upload className={`w-3.5 h-3.5 shrink-0 ${publishing ? 'animate-spin' : ''}`} />
-            <span className="hidden xs:inline">{publishing ? 'Publishing...' : 'Publish'}</span>
-          </button>
-
-          <button
-            onClick={() => setShowDeleteModal(true)}
-            title="Delete Project & Clear All Files, Database, PM2 and Email"
-            className="h-8.5 w-8.5 bg-rose-950/80 hover:bg-rose-900/90 text-rose-300 border border-rose-800/80 rounded-xl inline-flex items-center justify-center transition cursor-pointer shrink-0"
-          >
-            <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
+          <a href={directUrl || undefined} target="_blank" rel="noreferrer" aria-disabled={!directUrl} title="Open live website" aria-label="Open live website" className="btn-icon !hidden sm:!inline-flex aria-disabled:opacity-40 aria-disabled:pointer-events-none"><ExternalLink className="w-[18px] h-[18px]" /></a>
+          <ThemeToggle compact className="!hidden sm:!inline-flex" />
+          <Menu trigger={(props) => <button {...props} aria-label="Project actions" className="btn-icon"><MoreHorizontal className="w-[18px] h-[18px]" /></button>}>
+            {(close) => (
+              <>
+                <MenuItem icon={Settings} onClick={() => { close(); setShowSettingsModal(true) }}>Project settings</MenuItem>
+                {directUrl && <MenuItem icon={ExternalLink} href={directUrl} target="_blank" rel="noreferrer" onClick={close}>Open live website</MenuItem>}
+                <div className="sm:hidden px-1 py-1.5"><ThemeToggle className="w-full justify-between" /></div>
+                <MenuDivider />
+                <MenuItem icon={Trash2} danger title="Deletes the project's files, database, PM2 process and email" onClick={() => { close(); setShowDeleteModal(true) }}>Delete project</MenuItem>
+              </>
+            )}
+          </Menu>
+          <button type="button" onClick={handlePublishServerUpdate} disabled={publishing} className="btn btn-primary !h-9 !px-3 sm:!px-4 ml-1">
+            {publishing ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+            <span className="hidden xs:inline">{publishing ? 'Publishing…' : 'Publish'}</span>
           </button>
         </div>
       </header>
 
       {/* Main Studio Body (Split into Left AI Assistant & Center Canvas) */}
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="flex-1 min-h-0 flex overflow-hidden relative">
         
         {/* Left AI Assistant Panel */}
         <aside
@@ -367,15 +228,15 @@ export default function ProjectDedicatedStudio({ project, onBackToDashboard }) {
           } bg-slate-950 transition-all duration-300 flex flex-col z-20 shrink-0 absolute md:relative inset-y-0 left-0 overflow-hidden`}
         >
           {/* AI Sidebar Header */}
-          <div className="p-3.5 border-b border-slate-800 bg-slate-950 flex items-center justify-between gap-2 font-mono text-xs shrink-0">
+          <div className="p-3.5 border-b border-slate-800 bg-slate-950 flex items-center justify-between gap-2 text-xs shrink-0">
             <div className="flex items-center space-x-2 min-w-0">
-              <div className="p-1.5 rounded-lg bg-gradient-to-tr from-cyan-500 to-purple-600 text-slate-950 font-bold">
+              <div className="p-1.5 rounded-lg bg-accent text-onaccent font-bold">
                 <Bot className="w-4 h-4" />
               </div>
-              <span className="font-extrabold text-white whitespace-nowrap">AI Assistant</span>
+              <span className="font-semibold text-white whitespace-nowrap">AI Assistant</span>
             </div>
 
-            <span className="text-[10px] text-slate-500 font-bold hidden sm:inline truncate">Claude · ChatGPT · Gemini</span>
+            <span className="text-[11px] text-slate-500 font-bold hidden sm:inline truncate">Claude · ChatGPT · Gemini</span>
 
             <button
               onClick={() => setSidebarHidden(true)}
@@ -445,7 +306,7 @@ export default function ProjectDedicatedStudio({ project, onBackToDashboard }) {
                 }`}
               >
                 {/* Frame Header Address Bar */}
-                <div className="h-9 bg-slate-950 border-b border-slate-800 px-3 flex items-center gap-2 font-mono text-[11px] text-slate-400 shrink-0">
+                <div className="h-9 bg-slate-950 border-b border-slate-800 px-3 flex items-center gap-2 text-[11px] text-slate-400 shrink-0">
                   <div className="hidden sm:flex items-center space-x-1.5 shrink-0">
                     <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80"></span>
@@ -453,7 +314,7 @@ export default function ProjectDedicatedStudio({ project, onBackToDashboard }) {
                   </div>
 
                   <div className="flex-1 min-w-0 flex items-center justify-center gap-2">
-                    <div className="min-w-0 max-w-md bg-slate-900 px-3 py-0.5 rounded-full border border-slate-800 text-cyan-400 font-bold flex items-center gap-1 text-[10px]">
+                    <div className="min-w-0 max-w-md bg-slate-900 px-3 py-0.5 rounded-full border border-slate-800 text-cyan-400 font-bold flex items-center gap-1 text-[11px]">
                       <Globe className="w-3 h-3 text-cyan-400 shrink-0" />
                       <span className="truncate" title={previewInfo?.finalUrl || directUrl || ''}>{previewInfo?.finalUrl || directUrl || 'No URL'}</span>
                     </div>
@@ -461,7 +322,7 @@ export default function ProjectDedicatedStudio({ project, onBackToDashboard }) {
                     {directUrl && (
                       <button
                         onClick={() => setProxyChoice(!useProxy)}
-                        className={`px-2 py-0.5 rounded text-[9px] font-bold border transition whitespace-nowrap shrink-0 ${
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border transition whitespace-nowrap shrink-0 ${
                           useProxy ? 'bg-cyan-950 text-cyan-300 border-cyan-800' : 'bg-slate-800 text-slate-400 border-slate-700'
                         }`}
                         title={proxyChoice === null ? 'Chosen automatically. Click to switch between the proxy and the direct URL.' : 'Switch between the proxy and the direct URL'}
@@ -477,18 +338,18 @@ export default function ProjectDedicatedStudio({ project, onBackToDashboard }) {
                         href={directUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-[10px] text-slate-400 hover:text-cyan-300 flex items-center gap-0.5 whitespace-nowrap"
+                        className="text-[11px] text-slate-400 hover:text-cyan-300 flex items-center gap-0.5 whitespace-nowrap"
                       >
                         <span>Open ↗</span>
                       </a>
                     )}
-                    <span className="text-[10px] uppercase font-bold text-slate-500 hidden md:inline">{deviceMode}</span>
+                    <span className="text-[11px] uppercase font-bold text-slate-500 hidden md:inline">{deviceMode}</span>
                   </div>
                 </div>
 
                 {/* Why the preview is proxied, or why it may not load */}
                 {directUrl && !previewLoading && previewInfo && (!previewInfo.reachable || (useProxy && previewInfo.blockReason)) && (
-                  <div className={`px-3 py-1.5 border-b text-[10px] font-mono flex items-center gap-1.5 shrink-0 ${
+                  <div className={`px-3 py-1.5 border-b text-[11px] font-mono flex items-center gap-1.5 shrink-0 ${
                     previewInfo.reachable ? 'bg-amber-950/40 border-amber-900/50 text-amber-300' : 'bg-rose-950/40 border-rose-900/50 text-rose-300'
                   }`}>
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -502,7 +363,7 @@ export default function ProjectDedicatedStudio({ project, onBackToDashboard }) {
 
                 {/* Interactive Preview Frame */}
                 {directUrl && previewLoading && !previewInfo && proxyChoice === null ? (
-                  <div className="flex-1 flex items-center justify-center gap-2 text-xs font-mono text-slate-400">
+                  <div className="flex-1 flex items-center justify-center gap-2 text-xs text-slate-400">
                     <RefreshCw className="w-4 h-4 animate-spin text-cyan-400" /> Checking the site...
                   </div>
                 ) : directUrl ? (
@@ -513,7 +374,7 @@ export default function ProjectDedicatedStudio({ project, onBackToDashboard }) {
                     className="flex-1 w-full h-full border-0 bg-onaccent"
                   />
                 ) : (
-                  <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center font-mono">
+                  <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
                     <Globe className="w-8 h-8 text-slate-600" />
                     <p className="text-sm font-bold text-slate-200">No preview URL for this project</p>
                     <p className="text-xs text-slate-400 max-w-sm">

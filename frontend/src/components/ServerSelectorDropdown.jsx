@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Server, ChevronDown, Plus, Check, Globe, Cpu, Activity, RefreshCw, Layers, Cloud } from 'lucide-react'
 import { useServers } from '../store/ServersContext'
+import { useDismissable } from './shell/Menu'
 import CloudServerFields, { cloudServerPayload, emptyCloudLogin } from './CloudServerFields'
 
 const emptyServer = {
@@ -26,7 +27,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
   const { servers, activeServerId: storeActiveId, loading, refresh: fetchServers, selectServer, connectServer, canManageServers } = useServers()
   const activeServerId = activeOverride || storeActiveId
   const onServerSelect = onSelectOverride || selectServer
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpen, setIsOpen, menuRef] = useDismissable()
   const [showAddModal, setShowAddModal] = useState(false)
   const [adding, setAdding] = useState(false)
   const [addError, setAddError] = useState(null)
@@ -73,26 +74,27 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
   }
 
   return (
-    <div className="relative">
+    <div ref={menuRef} className="relative min-w-0">
       <button
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={isOpen}
+        aria-label={`Server: ${currentServer.name}. Switch server`}
+        title={currentServer.error || currentServer.ipAddress || currentServer.ftpHost || currentServer.hostname || ''}
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center space-x-2.5 px-3 py-1.5 bg-slate-900 border border-slate-700/80 hover:border-cyan-500/50 rounded-xl text-xs font-semibold text-slate-200 transition-all shadow-sm cursor-pointer"
+        className="h-9 max-w-full px-2.5 sm:px-3 inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-[13px] font-medium text-slate-200 transition-colors cursor-pointer"
       >
-        <div className={`w-2 h-2 rounded-full ${currentServer.status === 'offline' ? 'bg-rose-400' : 'bg-emerald-400 animate-pulse'}`} title={currentServer.error || currentServer.status || ''} />
-        {getTypeIcon(currentServer.serverType)}
-        <span className="max-w-[90px] sm:max-w-[140px] truncate">{currentServer.name}</span>
-        <span className="hidden md:inline font-mono text-[10px] text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded">
-          {currentServer.ipAddress || currentServer.ftpHost || currentServer.hostname || '0.0.0.0'}
-        </span>
-        <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+        <span className={`w-2 h-2 rounded-full shrink-0 ${currentServer.status === 'offline' ? 'bg-rose-400' : 'bg-emerald-400'}`} />
+        <span className="max-w-[9rem] md:max-w-[7rem] xl:max-w-[11rem] truncate">{currentServer.name}</span>
+        <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-slate-900 border border-slate-800 rounded-xl shadow-2xl z-50 overflow-hidden backdrop-blur-xl">
-          <div className="p-2.5 border-b border-slate-800 flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-            <span>{canManageServers ? 'Your Connected Servers' : 'Servers Shared With You'} ({servers.length})</span>
-            <button onClick={fetchServers} className="hover:text-cyan-400 cursor-pointer">
-              <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+        <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-50 overflow-hidden shell-pop">
+          <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between text-xs font-medium text-slate-400">
+            <span>{canManageServers ? 'Your servers' : 'Servers shared with you'} ({servers.length})</span>
+            <button type="button" onClick={fetchServers} aria-label="Refresh servers" className="p-1 -mr-1 hover:text-white cursor-pointer">
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
 
@@ -115,11 +117,11 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
                   <div className="truncate">
                     <div className="truncate flex items-center gap-1.5">
                       <span>{srv.name}</span>
-                      <span className="text-[9px] uppercase px-1 rounded bg-slate-800 text-slate-400">
+                      <span className="text-[10px] uppercase px-1 rounded bg-slate-800 text-slate-400">
                         {srv.serverType || 'vps'}
                       </span>
                     </div>
-                    <div className="font-mono text-[10px] text-slate-400 flex items-center gap-1.5">
+                    <div className="font-mono text-[11px] text-slate-400 flex items-center gap-1.5">
                       <span className={`w-1.5 h-1.5 rounded-full ${srv.status === 'offline' ? 'bg-rose-400' : srv.status === 'online' ? 'bg-emerald-400' : 'bg-slate-500'}`} />
                       {srv.ipAddress || srv.ftpHost || srv.hostname || '0.0.0.0'}
                       {srv.status === 'offline' && <span className="text-rose-400">unreachable</span>}
@@ -141,7 +143,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
               className="w-full flex items-center justify-center space-x-1.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-400 font-semibold text-xs rounded-lg transition cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Connect Server (VPS/Shared/Cloud)</span>
+              <span>Connect a server</span>
             </button>
           </div>}
         </div>
@@ -157,7 +159,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
               <button
                 type="button"
                 onClick={() => { setServerType('vps'); setAddError(null) }}
-                className={`py-1.5 rounded-lg transition ${serverType === 'vps' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400'}`}
+                className={`py-1.5 rounded-lg transition ${serverType === 'vps' ? 'bg-accent text-onaccent' : 'text-slate-400'}`}
               >
                 VPS Node
               </button>
@@ -336,7 +338,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
                 <button
                   type="submit"
                   disabled={adding}
-                  className="flex-1 py-2 bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-bold rounded-xl shadow-lg shadow-cyan-500/20"
+                  className="flex-1 py-2 bg-accent hover:bg-accent-hover disabled:opacity-60 text-onaccent font-bold rounded-xl shadow-lg"
                 >
                   {adding ? `Testing ${serverType === 'shared' ? 'FTP' : 'SSH'} login…` : 'Connect Server'}
                 </button>

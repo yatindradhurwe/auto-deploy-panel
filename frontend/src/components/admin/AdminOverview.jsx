@@ -49,7 +49,7 @@ function SignupChart({ trend }) {
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between">
-        <span className="text-2xl font-black text-white tabular-nums">{total}</span>
+        <span className="text-2xl font-bold text-white tabular-nums">{total}</span>
         <span className="text-[11px] text-slate-500">new accounts · last 14 days</span>
       </div>
       <div className="relative" role="img" aria-label={`Daily signups: ${trend.map((d) => `${d.date} ${d.count}`).join(', ')}`}>
@@ -77,7 +77,7 @@ function SignupChart({ trend }) {
             <div className="text-white font-bold">{trend[hover].count} signup{trend[hover].count === 1 ? '' : 's'}</div>
           </div>
         )}
-        <div className="flex justify-between text-[10px] text-slate-500 mt-1.5">
+        <div className="flex justify-between text-[11px] text-slate-500 mt-1.5">
           <span>{new Date(trend[0].date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
           <span>Today</span>
         </div>
@@ -136,7 +136,7 @@ export default function AdminOverview({ apiBaseUrl, onNavigate }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <StatCard label="Total users" value={m.totalUsers} hint={`${m.newUsersLast7Days} new this week`} icon={Users} onClick={() => onNavigate('users')} />
         <StatCard label="Active last 7 days" value={m.activeLast7Days} hint={`${m.platformAdmins} super admin${m.platformAdmins === 1 ? '' : 's'}`} icon={Activity} tone="text-emerald-400" onClick={() => onNavigate('users')} />
         <StatCard label="Organizations" value={m.totalOrganizations} hint={m.suspendedOrganizations ? `${m.suspendedOrganizations} suspended` : 'All active'} icon={Building} tone="text-purple-400" onClick={() => onNavigate('organizations')} />

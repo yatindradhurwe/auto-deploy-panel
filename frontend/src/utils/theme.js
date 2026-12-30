@@ -28,7 +28,7 @@ function apply(pref) {
     root.setAttribute('data-theme', mode)
     setTimeout(() => root.classList.remove('theme-switching'), 250)
   }
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', mode === 'light' ? '#f4f5f8' : '#090b12')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', mode === 'light' ? '#f5f6f9' : '#0c0e13')
 }
 
 export function setThemePreference(pref) {

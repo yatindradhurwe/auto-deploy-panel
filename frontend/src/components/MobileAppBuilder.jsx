@@ -14,7 +14,7 @@ import { useAuth } from '../store/AuthContext'
 const inputCls = 'w-full px-3.5 py-2.5 bg-slate-950/80 border border-white/10 rounded-xl text-white text-xs focus:outline-none focus:border-cyan-500 font-mono disabled:opacity-50'
 const cardCls = 'p-4 rounded-2xl bg-slate-900/60 border border-white/10 space-y-3 text-xs'
 const btnCls = 'px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50'
-const primaryCls = 'px-4 py-2 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 text-onaccent font-extrabold rounded-xl text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer'
+const primaryCls = 'px-4 py-2 bg-accent text-onaccent font-semibold rounded-xl text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer'
 
 const FEATURES = [
   ['push', Bell, 'Push notifications', 'Ask for permission and get the device token (FCM on Android, APNs on iOS) for your server to send to. Tapping a notification opens its url.'],
@@ -72,7 +72,7 @@ function StatusPill({ status, conclusion }) {
   const tone = s === 'success' ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30'
     : ['failure', 'failed', 'interrupted', 'cancelled', 'timed_out'].includes(s) ? 'text-rose-300 bg-rose-500/10 border-rose-500/30'
       : 'text-amber-200 bg-amber-500/10 border-amber-500/30'
-  return <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${tone}`}>{(s || 'idle').replace('_', ' ')}</span>
+  return <span className={`px-2 py-0.5 rounded-full border text-[11px] font-bold uppercase ${tone}`}>{(s || 'idle').replace('_', ' ')}</span>
 }
 
 function Check({ ok, label, detail }) {
@@ -204,8 +204,8 @@ export default function MobileAppBuilder({ project, api, base, locked }) {
             <Upload className="w-3.5 h-3.5" />{preview ? 'Change icon' : 'Upload icon'}
             <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" disabled={locked} onChange={(e) => onIcon(e.target.files?.[0])} />
           </label>
-          {!preview && data?.pwaIcon && <p className="text-[10px] text-slate-500 w-28">Uses your installable-app icon until you upload a 1024×1024 one.</p>}
-          {icons?.warnSmall && <p className="text-[10px] text-amber-300 w-28">Under 1024px — the App Store icon may look soft.</p>}
+          {!preview && data?.pwaIcon && <p className="text-[11px] text-slate-500 w-28">Uses your installable-app icon until you upload a 1024×1024 one.</p>}
+          {icons?.warnSmall && <p className="text-[11px] text-amber-300 w-28">Under 1024px — the App Store icon may look soft.</p>}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="App name" hint="Under the icon and in the stores, 30 characters max"><input disabled={locked} value={form.appName} maxLength={30} onChange={(e) => set('appName', e.target.value)} className={inputCls} /></Field>
@@ -366,7 +366,7 @@ function CloudBuild({ api, body, data, busy, run, download, reload, defaultRepo 
     <div className="space-y-4">
       <div className={cardCls}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <a href={github.htmlUrl} target="_blank" rel="noreferrer" className="font-mono text-cyan-300 hover:underline flex items-center gap-1.5"><Github className="w-3.5 h-3.5" />{github.owner}/{github.repo}</a>
+          <a href={github.htmlUrl} target="_blank" rel="noreferrer" className="text-cyan-300 hover:underline flex items-center gap-1.5"><Github className="w-3.5 h-3.5" />{github.owner}/{github.repo}</a>
           <button
             disabled={!!busy}
             onClick={() => window.confirm('Unlink this repository? Nothing is deleted on GitHub.') && run('unlink', async () => { const r = await api('/api/studio/mobile-app/github/disconnect', { method: 'POST', body }); await reload(); return r })}
@@ -496,7 +496,7 @@ function ServerBuild({ api, body, busy, run, download }) {
             <StatusPill status={job.status} />
             <span className="text-slate-500">{when(job.startedAt)}{job.finishedAt ? ` → ${when(job.finishedAt)}` : ''}</span>
           </div>
-          <pre className="max-h-72 overflow-auto bg-black/60 rounded-xl p-3 text-[10px] leading-relaxed text-slate-300 whitespace-pre-wrap">{job.log || '…'}</pre>
+          <pre className="max-h-72 overflow-auto bg-black/60 rounded-xl p-3 text-[11px] leading-relaxed text-slate-300 whitespace-pre-wrap">{job.log || '…'}</pre>
         </div>
       )}
 

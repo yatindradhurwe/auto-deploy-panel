@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { PageHeader } from './shell/PanelShell'
 import {
   RefreshCw, ShieldCheck, AlertTriangle, Clock, CheckCircle2, XCircle,
   Search, Filter, Database, Zap, Lock, Layers, EyeOff
@@ -56,21 +57,8 @@ export function AdminIdempotencyPanel({ apiBaseUrl = '' }) {
   return (
     <div className="space-y-6">
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-900/60 border border-purple-500/20 p-6 rounded-2xl backdrop-blur-xl">
-        <div>
-          <div className="flex items-center space-x-2">
-            <ShieldCheck className="w-6 h-6 text-purple-400" />
-            <h2 className="text-xl font-black text-white tracking-tight">System Idempotency Engine</h2>
-            <span className="text-[10px] font-mono bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded-full font-bold">
-              MULTI-TENANT PROTECTION
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Real-time request deduplication, payload hash verification, crash recovery, and organization isolation.
-          </p>
-        </div>
-
-        <button
+      <PageHeader flush title="Idempotency" description="Duplicate requests that were caught, and how each organization is isolated." actions={<>
+          <button
           onClick={fetchIdempotencyData}
           disabled={loading}
           className="px-4 py-2 bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 border border-purple-500/40 rounded-xl text-xs font-bold flex items-center space-x-2 transition-all disabled:opacity-50"
@@ -78,38 +66,38 @@ export function AdminIdempotencyPanel({ apiBaseUrl = '' }) {
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh System Audit</span>
         </button>
-      </div>
+        </>} />
 
       {/* Metrics Grid */}
       {stats && (
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
           <div className="bg-slate-900/40 border border-slate-800 p-4 rounded-xl">
-            <div className="text-[10px] font-mono uppercase text-slate-400 font-bold">Total Operations</div>
-            <div className="text-2xl font-black text-white mt-1">{stats.totalRequests}</div>
+            <div className="text-[11px] uppercase text-slate-400 font-bold">Total Operations</div>
+            <div className="text-2xl font-bold text-white mt-1">{stats.totalRequests}</div>
           </div>
           <div className="bg-slate-900/40 border border-cyan-500/30 p-4 rounded-xl">
-            <div className="text-[10px] font-mono uppercase text-cyan-400 font-bold">New Operations</div>
-            <div className="text-2xl font-black text-cyan-300 mt-1">{stats.newOperations}</div>
+            <div className="text-[11px] uppercase text-cyan-400 font-bold">New Operations</div>
+            <div className="text-2xl font-bold text-cyan-300 mt-1">{stats.newOperations}</div>
           </div>
           <div className="bg-slate-900/40 border border-emerald-500/30 p-4 rounded-xl">
-            <div className="text-[10px] font-mono uppercase text-emerald-400 font-bold">Replayed Requests</div>
-            <div className="text-2xl font-black text-emerald-300 mt-1">{stats.replayedRequests}</div>
+            <div className="text-[11px] uppercase text-emerald-400 font-bold">Replayed Requests</div>
+            <div className="text-2xl font-bold text-emerald-300 mt-1">{stats.replayedRequests}</div>
           </div>
           <div className="bg-slate-900/40 border border-amber-500/30 p-4 rounded-xl">
-            <div className="text-[10px] font-mono uppercase text-amber-400 font-bold">Conflicts Prevented</div>
-            <div className="text-2xl font-black text-amber-300 mt-1">{stats.conflicts}</div>
+            <div className="text-[11px] uppercase text-amber-400 font-bold">Conflicts Prevented</div>
+            <div className="text-2xl font-bold text-amber-300 mt-1">{stats.conflicts}</div>
           </div>
           <div className="bg-slate-900/40 border border-blue-500/30 p-4 rounded-xl">
-            <div className="text-[10px] font-mono uppercase text-blue-400 font-bold">Processing</div>
-            <div className="text-2xl font-black text-blue-300 mt-1">{stats.processing}</div>
+            <div className="text-[11px] uppercase text-blue-400 font-bold">Processing</div>
+            <div className="text-2xl font-bold text-blue-300 mt-1">{stats.processing}</div>
           </div>
           <div className="bg-slate-900/40 border border-rose-500/30 p-4 rounded-xl">
-            <div className="text-[10px] font-mono uppercase text-rose-400 font-bold">Failed Operations</div>
-            <div className="text-2xl font-black text-rose-300 mt-1">{stats.failed}</div>
+            <div className="text-[11px] uppercase text-rose-400 font-bold">Failed Operations</div>
+            <div className="text-2xl font-bold text-rose-300 mt-1">{stats.failed}</div>
           </div>
           <div className="bg-slate-900/40 border border-slate-700 p-4 rounded-xl">
-            <div className="text-[10px] font-mono uppercase text-slate-400 font-bold">Expired Keys</div>
-            <div className="text-2xl font-black text-slate-300 mt-1">{stats.expired}</div>
+            <div className="text-[11px] uppercase text-slate-400 font-bold">Expired Keys</div>
+            <div className="text-2xl font-bold text-slate-300 mt-1">{stats.expired}</div>
           </div>
         </div>
       )}
@@ -148,7 +136,7 @@ export function AdminIdempotencyPanel({ apiBaseUrl = '' }) {
       <div className="bg-slate-900/60 border border-slate-800 rounded-2xl overflow-hidden backdrop-blur-xl">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-300">
-            <thead className="bg-slate-950/80 text-slate-400 font-mono text-[10px] uppercase border-b border-slate-800">
+            <thead className="bg-slate-950/80 text-slate-400 text-[11px] uppercase border-b border-slate-800">
               <tr>
                 <th className="p-4">Timestamp</th>
                 <th className="p-4">Organization</th>
@@ -196,7 +184,7 @@ export function AdminIdempotencyPanel({ apiBaseUrl = '' }) {
                         <span>{maskKey(rec.idempotencyKey)}</span>
                       </td>
                       <td className="p-4">
-                        <span className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        <span className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${
                           isCompleted ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' :
                           isProcessing ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' :
                           isFailed ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' :
@@ -210,11 +198,11 @@ export function AdminIdempotencyPanel({ apiBaseUrl = '' }) {
                       </td>
                       <td className="p-4">
                         {rec.replayedCount > 0 ? (
-                          <span className="bg-purple-500/20 text-purple-300 border border-purple-500/40 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                          <span className="bg-purple-500/20 text-purple-300 border border-purple-500/40 px-2 py-0.5 rounded-full text-[11px] font-bold">
                             YES ({rec.replayedCount})
                           </span>
                         ) : (
-                          <span className="text-slate-500 text-[10px]">NO</span>
+                          <span className="text-slate-500 text-[11px]">NO</span>
                         )}
                       </td>
                       <td className="p-4 font-mono font-bold">

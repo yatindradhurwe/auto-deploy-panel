@@ -194,7 +194,7 @@ export default function AdminAI({ apiBaseUrl }) {
         {organizations.length === 0 ? <EmptyState>No organizations yet.</EmptyState> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-xs text-slate-300">
-              <thead className="text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-800">
+              <thead className="text-slate-500 uppercase text-[11px] tracking-wider border-b border-slate-800">
                 <tr>
                   <th className="px-3 py-2.5">Organization</th>
                   <th className="px-3 py-2.5 text-right">Balance</th>
@@ -225,7 +225,7 @@ export default function AdminAI({ apiBaseUrl }) {
         {ledger.length === 0 ? <EmptyState>No purchases or usage yet.</EmptyState> : (
           <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
             <table className="w-full min-w-[640px] text-left text-xs text-slate-300">
-              <thead className="text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-800">
+              <thead className="text-slate-500 uppercase text-[11px] tracking-wider border-b border-slate-800">
                 <tr>
                   <th className="px-3 py-2.5">When</th>
                   <th className="px-3 py-2.5">Organization</th>

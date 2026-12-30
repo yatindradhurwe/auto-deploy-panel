@@ -256,7 +256,7 @@ export function AdminServers({ apiBaseUrl }) {
         {loading && !data ? <Loading /> : servers.length === 0 ? <EmptyState icon={Server}>No servers match.</EmptyState> : (
           <div className="overflow-x-auto -mx-4 sm:mx-0">
             <table className="w-full min-w-[760px] text-left text-xs text-slate-300">
-              <thead className="text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-800">
+              <thead className="text-slate-500 uppercase text-[11px] tracking-wider border-b border-slate-800">
                 <tr>
                   <th className="px-3 py-2.5">Server</th>
                   <th className="px-3 py-2.5">Address</th>
@@ -350,7 +350,7 @@ function SubscriptionHealth({ apiBaseUrl, onFixed }) {
             <div key={n} className="py-2.5 flex items-start gap-3">
               <Badge tone={SEVERITY_TONES[i.severity]}>{i.severity}</Badge>
               <span className="flex-1 min-w-0 text-slate-300">{i.message}</span>
-              <span className="shrink-0 text-[10px] text-slate-500">{i.fixable ? 'auto-fixable' : 'review manually'}</span>
+              <span className="shrink-0 text-[11px] text-slate-500">{i.fixable ? 'auto-fixable' : 'review manually'}</span>
             </div>
           ))}
         </div>
@@ -455,7 +455,7 @@ export function AdminSubscriptions({ apiBaseUrl }) {
         {loading && !data ? <Loading /> : subs.length === 0 ? <EmptyState icon={CreditCard}>No subscriptions match.</EmptyState> : (
           <div className="overflow-x-auto -mx-4 sm:mx-0">
             <table className="w-full min-w-[980px] text-left text-xs text-slate-300">
-              <thead className="text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-800">
+              <thead className="text-slate-500 uppercase text-[11px] tracking-wider border-b border-slate-800">
                 <tr>
                   <th className="px-3 py-2.5">Organization</th>
                   <th className="px-3 py-2.5">Plan</th>
@@ -487,7 +487,7 @@ export function AdminSubscriptions({ apiBaseUrl }) {
                           <Badge tone={SUB_TONES[s.status] || 'slate'}>{s.status.replace('_', ' ')}</Badge>
                           {s.cancelAtPeriodEnd && !ended && <Badge tone="amber">cancels at end</Badge>}
                         </div>
-                        {s.storedStatus !== s.status && <div className="text-[10px] text-slate-500 mt-1">stored as {s.storedStatus}</div>}
+                        {s.storedStatus !== s.status && <div className="text-[11px] text-slate-500 mt-1">stored as {s.storedStatus}</div>}
                       </td>
                       <td className="px-3 py-3">
                         <div className="text-slate-300">{formatDate(s.currentPeriodEnd)}</div>

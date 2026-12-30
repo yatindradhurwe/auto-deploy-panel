@@ -39,7 +39,7 @@ async function supportApi(path, { method = 'GET', body } = {}) {
 }
 
 function StatusPill({ status }) {
-  return <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${STATUS_STYLES[status] || STATUS_STYLES.closed}`}>{STATUS_LABELS[status] || status}</span>
+  return <span className={`px-2 py-0.5 rounded-full border text-[11px] font-bold whitespace-nowrap ${STATUS_STYLES[status] || STATUS_STYLES.closed}`}>{STATUS_LABELS[status] || status}</span>
 }
 
 /**
@@ -119,7 +119,7 @@ export default function SupportDesk() {
     })
   }
 
-  const card = 'bg-slate-900/90 border border-white/10 rounded-3xl p-6 space-y-5 backdrop-blur-xl shadow-2xl font-mono'
+  const card = 'bg-slate-900/90 border border-white/10 rounded-2xl p-6 space-y-5 backdrop-blur-xl shadow-2xl'
 
   if (active) {
     return (
@@ -131,7 +131,7 @@ export default function SupportDesk() {
           <StatusPill status={active.status} />
         </div>
         <div>
-          <h3 className="text-base font-extrabold text-white break-words">#{active.number} · {active.subject}</h3>
+          <h3 className="text-base font-semibold text-white break-words">#{active.number} · {active.subject}</h3>
           <p className="text-[11px] text-slate-500 mt-1">Opened {formatDate(active.createdAt, true)}</p>
         </div>
         {error && <p className="text-xs text-rose-300">{error}</p>}
@@ -160,7 +160,7 @@ export default function SupportDesk() {
               >
                 Close ticket
               </button>
-              <button type="submit" disabled={busy || !reply.trim()} className="px-5 py-2 bg-gradient-to-r from-cyan-500 to-indigo-600 text-onaccent font-bold rounded-xl cursor-pointer disabled:opacity-50 flex items-center gap-2">
+              <button type="submit" disabled={busy || !reply.trim()} className="px-5 py-2 bg-accent text-onaccent font-bold rounded-xl cursor-pointer disabled:opacity-50 flex items-center gap-2">
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}Send reply
               </button>
             </div>
@@ -176,7 +176,7 @@ export default function SupportDesk() {
         <div className="flex items-center justify-between border-b border-white/10 pb-4">
           <div className="flex items-center space-x-2">
             <HelpCircle className="w-5 h-5 text-cyan-400" />
-            <h3 className="text-base font-extrabold text-white">Create Support Ticket</h3>
+            <h3 className="text-base font-semibold text-white">Create Support Ticket</h3>
           </div>
         </div>
         {error && <p className="text-xs text-rose-300">{error}</p>}
@@ -207,7 +207,7 @@ export default function SupportDesk() {
             <button
               type="submit"
               disabled={submitting}
-              className="px-6 py-2.5 bg-gradient-to-r from-emerald-500 via-teal-600 to-emerald-700 hover:from-emerald-400 hover:to-teal-500 text-onaccent font-extrabold rounded-xl shadow-lg shadow-emerald-500/20 transition cursor-pointer flex items-center space-x-2 disabled:opacity-50"
+              className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-onaccent font-semibold rounded-xl shadow-lg transition cursor-pointer flex items-center space-x-2 disabled:opacity-50"
             >
               {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageSquare className="w-4 h-4" />}
               <span>Submit Support Ticket</span>
@@ -218,7 +218,7 @@ export default function SupportDesk() {
 
       <div className={card}>
         <div className="flex items-center justify-between border-b border-white/10 pb-4">
-          <h3 className="text-base font-extrabold text-white">My Tickets</h3>
+          <h3 className="text-base font-semibold text-white">My Tickets</h3>
           <button onClick={loadTickets} className="text-slate-400 hover:text-white cursor-pointer" title="Refresh">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>

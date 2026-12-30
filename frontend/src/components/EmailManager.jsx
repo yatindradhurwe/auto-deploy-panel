@@ -553,7 +553,7 @@ export default function EmailManager() {
   )
 
   return (
-    <div className="gm font-gm bg-gm-bg rounded-2xl border border-gm-line overflow-hidden relative flex flex-col h-[calc(100dvh-90px)] min-h-[520px]">
+    <div className="gm font-gm bg-gm-bg rounded-2xl border border-gm-line overflow-hidden relative flex flex-col h-[calc(100dvh-var(--chrome,5.625rem))] min-h-[520px]">
       {/* Top bar: menu, search, mailbox switcher */}
       <header className="h-16 px-2 sm:px-4 flex items-center gap-2 shrink-0">
         <IconBtn label="Folders" className={tab === 'webmail' ? 'lg:hidden' : '!hidden'} onClick={() => setNavOpen(!navOpen)}><Menu className="w-5 h-5" /></IconBtn>

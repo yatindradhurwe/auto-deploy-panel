@@ -91,7 +91,7 @@ export default function DeleteProjectModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto selection:bg-rose-500/30 selection:text-rose-200 font-sans">
-      <div className="bg-slate-900 border-2 border-rose-500/60 rounded-3xl max-w-xl w-full p-6 space-y-5 shadow-2xl shadow-rose-950/60 animate-in zoom-in-95 duration-200">
+      <div className="bg-slate-900 border-2 border-rose-500/60 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl animate-in zoom-in-95 duration-200">
         
         {/* Header Alert Bar */}
         <div className="flex items-start justify-between border-b border-rose-500/20 pb-4">
@@ -100,13 +100,13 @@ export default function DeleteProjectModal({
               <ShieldAlert className="w-7 h-7 text-rose-500 animate-pulse" />
             </div>
             <div>
-              <h2 className="text-lg font-black text-white tracking-tight flex items-center gap-2">
+              <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
                 <span>PERMANENT DELETION WARNING</span>
-                <span className="text-[10px] bg-rose-950 text-rose-300 border border-rose-800 px-2 py-0.5 rounded-full font-mono font-bold">
+                <span className="text-[11px] bg-rose-950 text-rose-300 border border-rose-800 px-2 py-0.5 rounded-full font-mono font-bold">
                   HIGH DANGER
                 </span>
               </h2>
-              <p className="text-xs text-rose-300/80 font-mono mt-0.5">
+              <p className="text-xs text-rose-300/80 mt-0.5">
                 You are about to permanently delete <strong>{project.name}</strong> from your server.
               </p>
             </div>
@@ -122,37 +122,37 @@ export default function DeleteProjectModal({
         </div>
 
         {/* Target Details Summary Card */}
-        <div className="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-2.5 font-mono text-xs">
-          <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider border-b border-slate-800 pb-1.5 flex items-center justify-between">
+        <div className="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-2.5 text-xs">
+          <div className="text-[11px] text-slate-400 font-bold uppercase tracking-wider border-b border-slate-800 pb-1.5 flex items-center justify-between">
             <span>Target Project Identity</span>
             <span className="text-cyan-400 font-bold">Server IP: {activeServer?.ipAddress || '187.127.165.128'}</span>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-[11px]">
             <div>
-              <span className="text-slate-500 block text-[10px]">Project Name:</span>
+              <span className="text-slate-500 block text-[11px]">Project Name:</span>
               <strong className="text-white truncate block">{project.name}</strong>
             </div>
             <div>
-              <span className="text-slate-500 block text-[10px]">PM2 App Name:</span>
+              <span className="text-slate-500 block text-[11px]">PM2 App Name:</span>
               <strong className="text-cyan-300 truncate block">{cleanAppName}</strong>
             </div>
             <div>
-              <span className="text-slate-500 block text-[10px]">Remote Code Directory:</span>
+              <span className="text-slate-500 block text-[11px]">Remote Code Directory:</span>
               <strong className="text-slate-300 truncate block">{remotePath}</strong>
             </div>
             <div>
-              <span className="text-slate-500 block text-[10px]">Domain & SSL Routing:</span>
+              <span className="text-slate-500 block text-[11px]">Domain & SSL Routing:</span>
               <strong className="text-amber-300 truncate block">{domainName}</strong>
             </div>
           </div>
         </div>
 
         {/* Isolation Guarantee Alert Badge */}
-        <div className="bg-gradient-to-r from-emerald-950/60 to-slate-950 border border-emerald-500/40 rounded-2xl p-3.5 flex items-start space-x-3 text-xs font-mono">
+        <div className="bg-gradient-to-r from-emerald-950/60 to-slate-950 border border-emerald-500/40 rounded-2xl p-3.5 flex items-start space-x-3 text-xs">
           <Lock className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <span className="font-extrabold text-emerald-300 block">Strict Project Isolation Guaranteed</span>
+            <span className="font-semibold text-emerald-300 block">Strict Project Isolation Guaranteed</span>
             <p className="text-slate-300 text-[11px] leading-relaxed">
               ONLY this project (<strong>{project.name}</strong>) will be deleted. All other projects, databases, and services on your server will remain 100% active and completely untouched.
             </p>
@@ -160,8 +160,8 @@ export default function DeleteProjectModal({
         </div>
 
         {/* Resources Cleanup Checkboxes */}
-        <div className="space-y-2 bg-slate-950/80 p-4 rounded-2xl border border-slate-800 text-xs font-mono">
-          <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-2">Select Resources to Wipe for '{cleanAppName}':</div>
+        <div className="space-y-2 bg-slate-950/80 p-4 rounded-2xl border border-slate-800 text-xs">
+          <div className="text-[11px] text-slate-400 font-bold uppercase tracking-wider mb-2">Select Resources to Wipe for '{cleanAppName}':</div>
 
           <label className="flex items-center space-x-2.5 cursor-pointer text-slate-200">
             <input
@@ -231,7 +231,7 @@ export default function DeleteProjectModal({
 
         {/* Type to Confirm Verification Input */}
         <div className="space-y-2 bg-rose-950/20 p-4 rounded-2xl border border-rose-500/30">
-          <label className="text-xs font-mono font-bold text-rose-300 block">
+          <label className="text-xs font-bold text-rose-300 block">
             To confirm deletion, type <code className="bg-slate-950 px-2 py-0.5 rounded text-white font-mono border border-rose-500/40">{cleanAppName}</code> below:
           </label>
           <input
@@ -261,7 +261,7 @@ export default function DeleteProjectModal({
           <button
             onClick={onClose}
             disabled={deleting}
-            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-slate-300 rounded-xl font-mono text-xs font-bold transition cursor-pointer border border-slate-800"
+            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-slate-300 rounded-xl text-xs font-bold transition cursor-pointer border border-slate-800"
           >
             Cancel
           </button>
@@ -269,7 +269,7 @@ export default function DeleteProjectModal({
           <button
             onClick={handleExecuteDelete}
             disabled={!isConfirmed || deleting}
-            className="px-6 py-2.5 bg-gradient-to-r from-rose-600 via-red-600 to-amber-600 hover:from-rose-500 hover:to-red-500 text-onaccent font-extrabold rounded-xl font-mono text-xs shadow-xl shadow-rose-950/50 flex items-center space-x-2 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="px-6 py-2.5 bg-rose-600 hover:bg-rose-500 text-onaccent font-semibold rounded-xl text-xs shadow-xl flex items-center space-x-2 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {deleting ? (
               <>

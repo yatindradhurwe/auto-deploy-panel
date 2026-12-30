@@ -90,7 +90,7 @@ export default function DnsProviderPanel({ apiBaseUrl = '' }) {
   const provider = conn?.providers?.[form.provider]
 
   return (
-    <div className="bg-slate-900/80 border border-white/10 rounded-3xl p-6 shadow-2xl space-y-4 font-mono text-xs">
+    <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-6 shadow-2xl space-y-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center space-x-3">
           <div className="p-2 rounded-xl bg-violet-500/10 text-violet-400"><Globe className="w-5 h-5" /></div>
@@ -122,7 +122,7 @@ export default function DnsProviderPanel({ apiBaseUrl = '' }) {
           <div className="space-y-3">
             <div className="flex rounded-xl bg-slate-950 border border-white/10 p-1 w-fit">
               {Object.entries(conn.providers || {}).map(([id, p]) => (
-                <button key={id} onClick={() => setForm(f => ({ ...f, provider: id }))} className={`px-3 py-1.5 rounded-lg cursor-pointer ${form.provider === id ? 'bg-cyan-500 text-slate-950 font-bold' : 'text-slate-300 hover:text-white'}`}>{p.label}</button>
+                <button key={id} onClick={() => setForm(f => ({ ...f, provider: id }))} className={`px-3 py-1.5 rounded-lg cursor-pointer ${form.provider === id ? 'bg-accent text-onaccent font-bold' : 'text-slate-300 hover:text-white'}`}>{p.label}</button>
               ))}
             </div>
             <ol className="list-decimal list-inside space-y-1 text-slate-300">

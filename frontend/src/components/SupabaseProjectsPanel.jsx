@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import { PageHeader } from './shell/PanelShell'
 import {
   Zap, Database, Server, RefreshCw, Key, ShieldCheck, Terminal, HardDrive,
   ExternalLink, Copy, Check, Eye, EyeOff, Play, Plus, Trash2, Layers,
@@ -409,30 +410,10 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
   }, [data.databases, selectedFilter, searchQuery])
 
   return (
-    <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 text-slate-100 font-sans">
+    <div className="space-y-6 text-slate-100">
       
       {/* Top Banner / Breadcrumb */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center space-x-2 text-[11px] font-mono text-emerald-400 font-bold uppercase tracking-widest mb-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>Self-Hosted Stacks & Dedicated DBs</span>
-            <span className="text-slate-600">/</span>
-            <span className="text-slate-400 font-normal">{activeServer?.name || activeServer?.ipAddress || 'Production Node'}</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-3">
-            <span>Supabase & Database Projects</span>
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 font-mono font-normal">
-              Active Host
-            </span>
-          </h1>
-          <p className="text-xs text-slate-400 font-mono mt-1">
-            Manage your full self-hosted Supabase suites (Auth, PostgREST, Storage, Functions) and database clusters on {activeServer?.ipAddress || '127.0.0.1'}.
-          </p>
-        </div>
-
-        {/* Global Action Buttons */}
-        <div className="flex items-center space-x-2.5 shrink-0">
+      <PageHeader flush title="Databases" description={`Supabase stacks and databases on ${activeServer?.name || activeServer?.ipAddress || 'this server'}.`} actions={<>
           <button
             onClick={() => fetchProjects(true)}
             className="p-2.5 bg-slate-900 hover:bg-slate-800 text-slate-300 border border-white/10 rounded-2xl transition cursor-pointer"
@@ -446,21 +427,20 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
             className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 border border-white/10 hover:border-emerald-500/40 text-slate-200 font-bold text-xs rounded-2xl transition flex items-center space-x-2 cursor-pointer shadow-md"
           >
             <Database className="w-4 h-4 text-emerald-400" />
-            <span>+ New Database</span>
+            <span>New database</span>
           </button>
 
           <button
             onClick={() => setShowDeployModal(true)}
-            className="px-4 py-2.5 bg-gradient-to-r from-emerald-500 via-teal-600 to-cyan-600 hover:from-emerald-400 hover:to-cyan-500 text-onaccent font-extrabold text-xs rounded-2xl shadow-xl flex items-center space-x-2 cursor-pointer transition transform hover:scale-[1.02]"
+            className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-onaccent font-semibold text-xs rounded-2xl shadow-xl flex items-center space-x-2 cursor-pointer transition transform hover:scale-[1.02]"
           >
             <Zap className="w-4 h-4 text-amber-300" />
-            <span>+ Deploy Supabase Stack</span>
+            <span>Deploy Supabase</span>
           </button>
-        </div>
-      </div>
+        </>} />
 
       {notice && (
-        <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-300 font-mono text-xs flex items-start justify-between gap-3">
+        <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-300 text-xs flex items-start justify-between gap-3">
           <span className="break-all">{notice}</span>
           <button onClick={() => setNotice(null)} className="text-slate-400 hover:text-white cursor-pointer shrink-0" title="Dismiss">✕</button>
         </div>
@@ -470,7 +450,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
       {selectedProject ? (
         <div className="space-y-6">
           {/* Studio Header & Back to Projects Button */}
-          <div className="bg-slate-900/90 backdrop-blur-xl border border-white/10 rounded-3xl p-5 shadow-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="bg-slate-900/90 backdrop-blur-xl border border-white/10 rounded-2xl p-5 shadow-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center space-x-4 min-w-0">
               <button
                 onClick={() => setSelectedProject(null)}
@@ -479,15 +459,15 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-500 to-cyan-500 flex items-center justify-center font-bold text-slate-950 text-xl shadow-lg shadow-emerald-500/20 shrink-0">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-700 flex items-center justify-center font-bold text-onaccent text-xl shadow-lg shrink-0">
                 ⚡
               </div>
               <div className="min-w-0">
                 <div className="flex items-center space-x-2">
-                  <h2 className="text-lg font-black text-white truncate tracking-tight">
+                  <h2 className="text-lg font-bold text-white truncate tracking-tight">
                     {selectedProject.appName || selectedProject.database}
                   </h2>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
                     {selectedProject.isSupabaseStack ? 'Supabase Suite' : `${selectedProject.engine || 'PostgreSQL'} DB`}
                   </span>
                 </div>
@@ -502,7 +482,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
               {selectedProject.isSupabaseStack && (
                 <button
                   onClick={() => handleRestartService('all')}
-                  className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 rounded-xl font-mono text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
+                  className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
                   <span>Restart Stack</span>
@@ -522,7 +502,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
           </div>
 
           {/* Studio Navigation Tabs */}
-          <div className="flex items-center space-x-1 bg-slate-900/80 p-1.5 rounded-2xl border border-white/10 shadow-inner overflow-x-auto scrollbar-none font-mono text-xs">
+          <div className="flex items-center space-x-1 bg-slate-900/80 p-1.5 rounded-2xl border border-white/10 shadow-inner overflow-x-auto scrollbar-none text-xs">
             <button
               onClick={() => setActiveTab('overview')}
               className={`px-4 py-2 rounded-xl font-bold transition whitespace-nowrap cursor-pointer flex items-center space-x-2 ${
@@ -625,7 +605,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
                     </span>
                     <button
                       onClick={() => copyToClipboard(projectDetails?.publicUrl || selectedProject.publicUrl, 'url')}
-                      className="text-xs text-cyan-400 hover:text-cyan-300 font-mono flex items-center gap-1"
+                      className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
                     >
                       {copiedKey === 'url' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedKey === 'url' ? 'Copied' : 'Copy'}</span>
@@ -645,7 +625,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
                     </span>
                     <button
                       onClick={() => copyToClipboard(projectDetails?.directConnectionString || '', 'dburl')}
-                      className="text-xs text-emerald-400 hover:text-emerald-300 font-mono flex items-center gap-1"
+                      className="text-xs text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
                     >
                       {copiedKey === 'dburl' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedKey === 'dburl' ? 'Copied' : 'Copy'}</span>
@@ -666,7 +646,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
                       </span>
                       <button
                         onClick={() => copyToClipboard(projectDetails?.keys?.anon || selectedProject?.keys?.anon || '', 'anon')}
-                        className="text-xs text-amber-400 hover:text-amber-300 font-mono flex items-center gap-1"
+                        className="text-xs text-amber-400 hover:text-amber-300 flex items-center gap-1"
                       >
                         {copiedKey === 'anon' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                         <span>{copiedKey === 'anon' ? 'Copied' : 'Copy'}</span>
@@ -696,7 +676,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
                         </button>
                         <button
                           onClick={() => copyToClipboard(projectDetails?.keys?.service_role || selectedProject?.keys?.service_role || '', 'service_role')}
-                          className="text-xs text-rose-400 hover:text-rose-300 font-mono flex items-center gap-1"
+                          className="text-xs text-rose-400 hover:text-rose-300 flex items-center gap-1"
                         >
                           {copiedKey === 'service_role' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                           <span>{copiedKey === 'service_role' ? 'Copied' : 'Copy'}</span>
@@ -715,7 +695,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
               {/* JWT Secret & Rotation Banner */}
               {selectedProject.isSupabaseStack && (
                 <div className="bg-slate-900/70 border border-white/10 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1 font-mono text-xs">
+                  <div className="space-y-1 text-xs">
                     <span className="font-bold text-white flex items-center gap-1.5">
                       <Lock className="w-3.5 h-3.5 text-purple-400" />
                       <span>JWT Secret:</span>
@@ -725,7 +705,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
                   </div>
                   <button
                     onClick={handleRotateKeys}
-                    className="px-3.5 py-2 bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 border border-purple-500/30 rounded-xl font-mono text-xs font-bold transition cursor-pointer self-start sm:self-auto shrink-0"
+                    className="px-3.5 py-2 bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 border border-purple-500/30 rounded-xl text-xs font-bold transition cursor-pointer self-start sm:self-auto shrink-0"
                   >
                     Rotate API Keys & JWT
                   </button>
@@ -742,20 +722,20 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
                   <div key={idx} className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-white text-sm uppercase tracking-wider">{svc.service}</span>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${
                         svc.status === 'online' ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/10 text-rose-300 border border-rose-500/30'
                       }`}>
                         {svc.status}
                       </span>
                     </div>
-                    <div className="space-y-1 font-mono text-xs text-slate-400">
+                    <div className="space-y-1 text-xs text-slate-400">
                       <div className="flex justify-between"><span>Process:</span> <span className="text-slate-200">{svc.processName}</span></div>
                       <div className="flex justify-between"><span>Memory:</span> <span className="text-slate-200">{Math.round((svc.memory || 0) / 1024 / 1024)} MB</span></div>
                       <div className="flex justify-between"><span>Restarts:</span> <span className="text-slate-200">{svc.restarts || 0}</span></div>
                     </div>
                     <button
                       onClick={() => handleRestartService(svc.service)}
-                      className="w-full py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-mono text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer"
+                      className="w-full py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 cursor-pointer"
                     >
                       <RefreshCw className="w-3 h-3 text-cyan-400" />
                       <span>Restart</span>
@@ -772,7 +752,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
               {/* Tables Sidebar */}
               <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-xs font-mono uppercase">Tables ({projectDetails?.tables?.length || 0})</span>
+                  <span className="font-bold text-white text-xs uppercase">Tables ({projectDetails?.tables?.length || 0})</span>
                   <button
                     onClick={() => {
                       const tName = prompt('Enter new table name:')
@@ -792,12 +772,12 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
                     <button
                       key={idx}
                       onClick={() => handleSelectTable(t.name, t.schema || null)}
-                      className={`w-full text-left px-3 py-2 rounded-xl text-xs font-mono transition flex items-center justify-between cursor-pointer ${
+                      className={`w-full text-left px-3 py-2 rounded-xl text-xs transition flex items-center justify-between cursor-pointer ${
                         selectedTable === t.name && (selectedSchema || null) === (t.schema || null) ? 'bg-emerald-500/20 text-emerald-300 font-bold' : 'text-slate-400 hover:bg-white/5 hover:text-white'
                       }`}
                     >
                       <span className="truncate">{t.name}</span>
-                      <span className="text-[10px] text-slate-500">{t.schema}</span>
+                      <span className="text-[11px] text-slate-500">{t.schema}</span>
                     </button>
                   ))}
                 </div>
@@ -806,14 +786,14 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
               {/* Rows Table */}
               <div className="lg:col-span-3 bg-slate-900/80 border border-white/10 rounded-2xl p-4 space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-white text-sm font-mono flex items-center gap-2">
+                  <h3 className="font-bold text-white text-sm flex items-center gap-2">
                     <Table className="w-4 h-4 text-emerald-400" />
                     <span>{selectedTable ? `Rows in "${selectedTable}"` : 'Select a table on the left to browse rows'}</span>
                   </h3>
                   {selectedTable && (
                     <button
                       onClick={() => handleSelectTable(selectedTable)}
-                      className="text-xs text-cyan-400 hover:text-cyan-300 font-mono flex items-center gap-1"
+                      className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${tableLoading ? 'animate-spin' : ''}`} />
                       <span>Refresh</span>
@@ -822,7 +802,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
                 </div>
 
                 {tableLoading ? (
-                  <div className="h-48 flex items-center justify-center font-mono text-xs text-slate-500">
+                  <div className="h-48 flex items-center justify-center text-xs text-slate-500">
                     <RefreshCw className="w-6 h-6 animate-spin text-emerald-400" />
                   </div>
                 ) : tableRows?.rows ? (
@@ -847,7 +827,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
                     </table>
                   </div>
                 ) : (
-                  <div className="h-48 flex items-center justify-center font-mono text-xs text-slate-500">
+                  <div className="h-48 flex items-center justify-center text-xs text-slate-500">
                     Click any table name to view its records and schemas.
                   </div>
                 )}
@@ -859,8 +839,8 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
           {activeTab === 'sql' && (
             <div className="space-y-4">
               {/* Quick Snippets */}
-              <div className="flex items-center space-x-2 overflow-x-auto pb-2 scrollbar-none font-mono text-xs">
-                <span className="text-slate-500 shrink-0 uppercase text-[10px] font-bold">TEMPLATES:</span>
+              <div className="flex items-center space-x-2 overflow-x-auto pb-2 scrollbar-none text-xs">
+                <span className="text-slate-500 shrink-0 uppercase text-[11px] font-bold">TEMPLATES:</span>
                 {SQL_TEMPLATES.map((tmpl, idx) => (
                   <button
                     key={idx}
@@ -873,13 +853,13 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
               </div>
 
               {/* Query Box */}
-              <div className="bg-slate-950 border border-white/10 rounded-2xl p-4 space-y-3 font-mono">
+              <div className="bg-slate-950 border border-white/10 rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-slate-400 font-bold">SQL Editor (PostgreSQL / Supabase)</span>
                   <button
                     onClick={handleRunSql}
                     disabled={runningSql}
-                    className="px-4 py-1.5 bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-black text-xs rounded-xl flex items-center space-x-1.5 cursor-pointer shadow-md"
+                    className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-onaccent font-bold text-xs rounded-xl flex items-center space-x-1.5 cursor-pointer shadow-md"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
                     <span>{runningSql ? 'Running...' : 'Run Query (Ctrl+Enter)'}</span>
@@ -902,7 +882,7 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
 
               {/* Results View */}
               {sqlResult && (
-                <div className="bg-slate-950 border border-white/10 rounded-2xl p-4 font-mono text-xs space-y-3">
+                <div className="bg-slate-950 border border-white/10 rounded-2xl p-4 text-xs space-y-3">
                   <div className="flex items-center justify-between text-slate-400">
                     <span>Result: {sqlResult.message || (sqlResult.error ? 'Error' : 'Executed')}</span>
                     {sqlResult.executionTime && <span className="text-emerald-400">{sqlResult.executionTime}</span>}
@@ -946,11 +926,11 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="font-bold text-white text-sm">GoTrue Authentication Users</h3>
-                  <p className="text-xs text-slate-400 font-mono">Directly stored and managed in the auth.users schema.</p>
+                  <p className="text-xs text-slate-400">Directly stored and managed in the auth.users schema.</p>
                 </div>
                 <button
                   onClick={() => setShowAddUserModal(true)}
-                  className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold font-mono text-xs rounded-xl flex items-center space-x-1.5 cursor-pointer shadow-md"
+                  className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl flex items-center space-x-1.5 cursor-pointer shadow-md"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>+ Add User</span>
@@ -1007,11 +987,11 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="font-bold text-white text-sm">Supabase Storage Buckets</h3>
-                  <p className="text-xs text-slate-400 font-mono">Managed via storage.buckets with public CDN access.</p>
+                  <p className="text-xs text-slate-400">Managed via storage.buckets with public CDN access.</p>
                 </div>
                 <button
                   onClick={() => setShowAddBucketModal(true)}
-                  className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold font-mono text-xs rounded-xl flex items-center space-x-1.5 cursor-pointer shadow-md"
+                  className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl flex items-center space-x-1.5 cursor-pointer shadow-md"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>+ Create Bucket</span>
@@ -1023,19 +1003,19 @@ export default function SupabaseProjectsPanel({ onOpenProjectStudio, onBackToHub
                   <div key={idx} className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-white text-sm font-mono">{b.name}</span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold ${
                         b.public ? 'bg-emerald-500/10 text-emerald-300' : 'bg-slate-800 text-slate-400'
                       }`}>
                         {b.public ? 'PUBLIC' : 'PRIVATE'}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 font-mono">
+                    <p className="text-xs text-slate-500">
                       Endpoint: {projectDetails?.publicUrl}/storage/v1/object/public/{b.name}
                     </p>
                   </div>
                 ))}
                 {(!projectDetails?.storageBuckets || projectDetails.storageBuckets.length === 0) && (
-                  <div className="col-span-3 p-8 text-center text-slate-500 font-mono text-xs bg-slate-900/40 rounded-2xl border border-white/5">
+                  <div className="col-span-3 p-8 text-center text-slate-500 text-xs bg-slate-900/40 rounded-2xl border border-white/5">
                     No storage buckets configured yet. Click "+ Create Bucket" to add avatars, documents, or media buckets.
                   </div>
                 )}
@@ -1092,13 +1072,13 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                   <Download className="w-4 h-4 text-emerald-400" />
                   <span>1-Click Database Dump & Backup</span>
                 </h4>
-                <p className="text-xs text-slate-400 font-mono">
+                <p className="text-xs text-slate-400">
                   Download the database as a compressed file, with its data or as schema only.
                 </p>
                 <button
                   onClick={() => setShowExport(true)}
                   disabled={!connectionIdOf(selectedProject) || selectedProject.engine === 'redis'}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 rounded-xl font-mono text-xs font-bold transition flex items-center space-x-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 rounded-xl text-xs font-bold transition flex items-center space-x-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Download className="w-3.5 h-3.5 text-emerald-400" />
                   <span>Export Database</span>
@@ -1111,14 +1091,14 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                     <AlertTriangle className="w-4 h-4 text-rose-400" />
                     <span>Danger Zone: {selectedProject.isSupabaseStack ? 'Remove Supabase Project' : 'Delete Database'}</span>
                   </h4>
-                  <p className="text-xs text-rose-200/70 font-mono">
+                  <p className="text-xs text-rose-200/70">
                     {selectedProject.isSupabaseStack
                       ? 'This will stop and remove all GoTrue, PostgREST, Storage, and Deno PM2 processes. You can also optionally drop the PostgreSQL database.'
                       : 'This permanently deletes the database and all its data. A backup is saved on the server first.'}
                   </p>
                   <button
                     onClick={() => openDelete(selectedProject)}
-                    className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-onaccent font-bold font-mono text-xs rounded-xl transition cursor-pointer"
+                    className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-onaccent font-bold text-xs rounded-xl transition cursor-pointer"
                   >
                     {selectedProject.isSupabaseStack ? 'Delete Supabase Stack' : 'Delete Database'}
                   </button>
@@ -1131,31 +1111,31 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
         /* PROJECTS LIST VIEW */
         <div className="space-y-6">
           {/* Stats Bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 font-mono text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
             <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 space-y-1">
               <span className="text-slate-400">Supabase Suites</span>
-              <div className="text-2xl font-black text-white">{data.counts?.supabase || 0}</div>
-              <span className="text-[10px] text-emerald-400">GoTrue + PostgREST</span>
+              <div className="text-2xl font-bold text-white">{data.counts?.supabase || 0}</div>
+              <span className="text-[11px] text-emerald-400">GoTrue + PostgREST</span>
             </div>
             <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 space-y-1">
               <span className="text-slate-400">Total Databases</span>
-              <div className="text-2xl font-black text-white">{data.counts?.databases || 0}</div>
-              <span className="text-[10px] text-cyan-400">All engines</span>
+              <div className="text-2xl font-bold text-white">{data.counts?.databases || 0}</div>
+              <span className="text-[11px] text-cyan-400">All engines</span>
             </div>
             <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 space-y-1">
               <span className="text-slate-400">PostgreSQL</span>
-              <div className="text-2xl font-black text-emerald-300">{data.counts?.postgresql || 0}</div>
-              <span className="text-[10px] text-slate-500">Port 5432</span>
+              <div className="text-2xl font-bold text-emerald-300">{data.counts?.postgresql || 0}</div>
+              <span className="text-[11px] text-slate-500">Port 5432</span>
             </div>
             <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-4 space-y-1">
               <span className="text-slate-400">MySQL / Other</span>
-              <div className="text-2xl font-black text-amber-300">{(data.counts?.mysql || 0) + (data.counts?.mongodb || 0)}</div>
-              <span className="text-[10px] text-slate-500">Port 3306 / 27017</span>
+              <div className="text-2xl font-bold text-amber-300">{(data.counts?.mysql || 0) + (data.counts?.mongodb || 0)}</div>
+              <span className="text-[11px] text-slate-500">Port 3306 / 27017</span>
             </div>
           </div>
 
           {/* Search & Engine Filters */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div className="flex items-center space-x-1.5 overflow-x-auto pb-1 scrollbar-none">
               {['all', 'unused', 'supabase', 'postgresql', 'mysql', 'mongodb', 'redis'].map((f) => (
                 <button
@@ -1185,14 +1165,14 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
           </div>
 
           {selectedFilter === 'unused' && !loading && (
-            <p className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-200 font-mono text-xs">
+            <p className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-200 text-xs">
               Databases left over from deleted apps: no project, open connection, config file or running process on this server uses them. An app on another server that connects only now and then can't be detected.
             </p>
           )}
 
           {/* Cards Grid */}
           {loading ? (
-            <div className="h-64 flex flex-col items-center justify-center space-y-3 font-mono text-xs text-slate-400">
+            <div className="h-64 flex flex-col items-center justify-center space-y-3 text-xs text-slate-400">
               <RefreshCw className="w-8 h-8 animate-spin text-emerald-400" />
               <p>Scanning server for Supabase stacks and databases...</p>
             </div>
@@ -1203,26 +1183,26 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
               {filteredSupabaseStacks.map((proj, idx) => (
                 <div
                   key={`sb-${idx}`}
-                  className="bg-slate-900/90 border border-emerald-500/30 hover:border-emerald-500/70 rounded-3xl p-5 space-y-4 shadow-xl transition-all duration-300 group flex flex-col justify-between"
+                  className="bg-slate-900/90 border border-emerald-500/30 hover:border-emerald-500/70 rounded-2xl p-5 space-y-4 shadow-xl transition-all duration-300 group flex flex-col justify-between"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 to-cyan-500 flex items-center justify-center font-bold text-slate-950 shadow-md shadow-emerald-500/20">
+                        <div className="w-9 h-9 rounded-xl bg-emerald-700 flex items-center justify-center font-bold text-onaccent shadow-md">
                           ⚡
                         </div>
                         <div>
-                          <h4 className="font-black text-white text-base tracking-tight truncate max-w-[170px]">{proj.appName}</h4>
-                          <span className="text-[10px] font-mono text-emerald-400 font-bold block">Self-Hosted Supabase</span>
+                          <h4 className="font-bold text-white text-base tracking-tight truncate max-w-[170px]">{proj.appName}</h4>
+                          <span className="text-[11px] font-mono text-emerald-400 font-bold block">Self-Hosted Supabase</span>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                         ONLINE
                       </span>
                     </div>
 
-                    <div className="space-y-1.5 font-mono text-xs border-y border-white/5 py-3">
+                    <div className="space-y-1.5 text-xs border-y border-white/5 py-3">
                       <div className="flex justify-between text-slate-400">
                         <span>Gateway:</span>
                         <span className="text-cyan-300 truncate max-w-[180px]">{proj.publicUrl}</span>
@@ -1233,7 +1213,7 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                       </div>
                       <div className="flex justify-between text-slate-400">
                         <span>Services:</span>
-                        <span className="text-emerald-300 text-[10px]">Auth · REST · Storage · Deno</span>
+                        <span className="text-emerald-300 text-[11px]">Auth · REST · Storage · Deno</span>
                       </div>
                     </div>
                   </div>
@@ -1241,7 +1221,7 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                   <div className="flex items-stretch gap-2 pt-2">
                     <button
                       onClick={() => openProjectStudio(proj)}
-                      className="flex-1 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black font-mono text-xs rounded-xl shadow-lg flex items-center justify-center space-x-2 transition cursor-pointer"
+                      className="flex-1 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-onaccent font-bold text-xs rounded-xl shadow-lg flex items-center justify-center space-x-2 transition cursor-pointer"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       <span>Manage Supabase Studio</span>
@@ -1262,7 +1242,7 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
               {filteredDatabases.map((db, idx) => (
                 <div
                   key={`db-${idx}`}
-                  className="bg-slate-900/90 border border-white/10 hover:border-cyan-500/50 rounded-3xl p-5 space-y-4 shadow-xl transition-all duration-300 group flex flex-col justify-between"
+                  className="bg-slate-900/90 border border-white/10 hover:border-cyan-500/50 rounded-2xl p-5 space-y-4 shadow-xl transition-all duration-300 group flex flex-col justify-between"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
@@ -1271,16 +1251,16 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                           {ENGINES[db.engine]?.icon || '💾'}
                         </div>
                         <div>
-                          <h4 className="font-black text-white text-base tracking-tight truncate max-w-[170px]">{db.database}</h4>
-                          <span className="text-[10px] font-mono text-slate-400 block">{ENGINES[db.engine]?.label || db.engine}</span>
+                          <h4 className="font-bold text-white text-base tracking-tight truncate max-w-[170px]">{db.database}</h4>
+                          <span className="text-[11px] font-mono text-slate-400 block">{ENGINES[db.engine]?.label || db.engine}</span>
                         </div>
                       </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase ${ENGINES[db.engine]?.badge || 'bg-slate-800 text-slate-300'}`}>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${ENGINES[db.engine]?.badge || 'bg-slate-800 text-slate-300'}`}>
                         {db.engine}
                       </span>
                     </div>
 
-                    <div className="space-y-1.5 font-mono text-xs border-y border-white/5 py-3">
+                    <div className="space-y-1.5 text-xs border-y border-white/5 py-3">
                       <div className="flex justify-between text-slate-400">
                         <span>Host:</span>
                         <span className="text-slate-200 truncate">{db.host || '127.0.0.1:5432'}</span>
@@ -1309,7 +1289,7 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                   <div className="flex items-stretch gap-2 pt-2">
                     <button
                       onClick={() => openProjectStudio(db)}
-                      className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-white/10 rounded-xl font-mono text-xs font-bold transition flex items-center justify-center space-x-2 cursor-pointer"
+                      className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-white/10 rounded-xl text-xs font-bold transition flex items-center justify-center space-x-2 cursor-pointer"
                     >
                       <Database className="w-3.5 h-3.5 text-cyan-400" />
                       <span>Manage Database</span>
@@ -1318,7 +1298,7 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                     {canDeleteDb(db) && !stackOfDatabase(db) && (
                       <button
                         onClick={() => openDelete(db)}
-                        className="px-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-xl transition cursor-pointer flex items-center gap-1.5 font-mono text-xs font-bold"
+                        className="px-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-xl transition cursor-pointer flex items-center gap-1.5 text-xs font-bold"
                         title={`Delete ${db.database} (a backup is taken first)`}
                         aria-label={`Delete ${db.database}`}
                       >
@@ -1331,10 +1311,10 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
               ))}
 
               {filteredSupabaseStacks.length === 0 && filteredDatabases.length === 0 && (
-                <div className="col-span-3 bg-slate-900/40 border border-white/5 rounded-3xl p-12 text-center space-y-3 font-mono text-xs text-slate-500">
+                <div className="col-span-3 bg-slate-900/40 border border-white/5 rounded-2xl p-12 text-center space-y-3 text-xs text-slate-500">
                   <Database className="w-10 h-10 text-slate-700 mx-auto" />
                   <p>{selectedFilter === 'unused' ? 'No unused databases on this server.' : 'No Supabase stacks or databases found matching your filters.'}</p>
-                  {selectedFilter !== 'unused' && <p className="text-slate-400">Click "+ Deploy Supabase Stack" to create a new self-hosted instance in 1-click!</p>}
+                  {selectedFilter !== 'unused' && <p className="text-slate-400">Click "Deploy Supabase" to create a self-hosted stack.</p>}
                 </div>
               )}
             </div>
@@ -1352,9 +1332,9 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
         const removesData = !isStack || deleteForm.dropDatabase
         return (
           <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-            <form onSubmit={handleDelete} autoComplete="off" className="bg-slate-900 border border-rose-500/40 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl font-mono text-xs">
+            <form onSubmit={handleDelete} autoComplete="off" className="bg-slate-900 border border-rose-500/40 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl text-xs">
               <div className="flex items-center justify-between border-b border-white/10 pb-4">
-                <h3 className="font-black text-white text-base flex items-center gap-2 min-w-0">
+                <h3 className="font-bold text-white text-base flex items-center gap-2 min-w-0">
                   <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
                   <span className="break-all">Delete {name}</span>
                 </h3>
@@ -1407,7 +1387,7 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                 <button type="button" disabled={deleting} onClick={() => setDeleteTarget(null)} className="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold hover:bg-slate-700 cursor-pointer disabled:opacity-40">
                   Cancel
                 </button>
-                <button type="submit" disabled={deleting || deleteForm.confirm !== name} className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-onaccent font-black rounded-xl cursor-pointer disabled:opacity-50">
+                <button type="submit" disabled={deleting || deleteForm.confirm !== name} className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-onaccent font-bold rounded-xl cursor-pointer disabled:opacity-50">
                   {deleting ? 'Deleting...' : removesData ? 'Back Up & Delete' : 'Delete Stack'}
                 </button>
               </div>
@@ -1419,11 +1399,11 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
       {/* MODAL 1: DEPLOY NEW SUPABASE STACK */}
       {showDeployModal && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-white/15 rounded-3xl max-w-lg w-full p-6 space-y-5 shadow-2xl font-mono text-xs">
+          <div className="bg-slate-900 border border-white/15 rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl text-xs">
             <div className="flex items-center justify-between border-b border-white/10 pb-4">
               <div className="flex items-center space-x-2">
                 <span className="text-xl">⚡</span>
-                <h3 className="font-black text-white text-base">Deploy Self-Hosted Supabase Stack</h3>
+                <h3 className="font-bold text-white text-base">Deploy Self-Hosted Supabase Stack</h3>
               </div>
               <button onClick={() => setShowDeployModal(false)} className="text-slate-400 hover:text-white">✕</button>
             </div>
@@ -1491,7 +1471,7 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                 <button
                   type="submit"
                   disabled={deploying}
-                  className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl shadow-lg cursor-pointer"
+                  className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl shadow-lg cursor-pointer"
                 >
                   {deploying ? 'Deploying Stack...' : 'Deploy Now'}
                 </button>
@@ -1504,11 +1484,11 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
       {/* MODAL 2: NEW DATABASE */}
       {showNewDbModal && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-white/15 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl font-mono text-xs">
+          <div className="bg-slate-900 border border-white/15 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl text-xs">
             <div className="flex items-center justify-between border-b border-white/10 pb-4">
               <div className="flex items-center space-x-2">
                 <Database className="w-5 h-5 text-emerald-400" />
-                <h3 className="font-black text-white text-base">Create Database</h3>
+                <h3 className="font-bold text-white text-base">Create Database</h3>
               </div>
               <button onClick={() => setShowNewDbModal(false)} className="text-slate-400 hover:text-white">✕</button>
             </div>
@@ -1571,7 +1551,7 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                 <button
                   type="submit"
                   disabled={creatingDb}
-                  className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl shadow-lg cursor-pointer"
+                  className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl shadow-lg cursor-pointer"
                 >
                   {creatingDb ? 'Creating...' : 'Create Database'}
                 </button>
@@ -1584,9 +1564,9 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
       {/* MODAL 3: ADD AUTH USER */}
       {showAddUserModal && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-white/15 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl font-mono text-xs">
+          <div className="bg-slate-900 border border-white/15 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl text-xs">
             <div className="flex items-center justify-between border-b border-white/10 pb-4">
-              <h3 className="font-black text-white text-base">Add GoTrue Auth User</h3>
+              <h3 className="font-bold text-white text-base">Add GoTrue Auth User</h3>
               <button onClick={() => setShowAddUserModal(false)} className="text-slate-400 hover:text-white">✕</button>
             </div>
 
@@ -1636,7 +1616,7 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                 <button
                   type="submit"
                   disabled={addingUser}
-                  className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl cursor-pointer"
+                  className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl cursor-pointer"
                 >
                   {addingUser ? 'Creating...' : 'Create User'}
                 </button>
@@ -1649,9 +1629,9 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
       {/* MODAL 4: CREATE STORAGE BUCKET */}
       {showAddBucketModal && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-white/15 rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl font-mono text-xs">
+          <div className="bg-slate-900 border border-white/15 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl text-xs">
             <div className="flex items-center justify-between border-b border-white/10 pb-4">
-              <h3 className="font-black text-white text-base">Create Storage Bucket</h3>
+              <h3 className="font-bold text-white text-base">Create Storage Bucket</h3>
               <button onClick={() => setShowAddBucketModal(false)} className="text-slate-400 hover:text-white">✕</button>
             </div>
 
@@ -1692,7 +1672,7 @@ const { user, session, error: authError } = await supabase.auth.signInWithPasswo
                 <button
                   type="submit"
                   disabled={addingBucket}
-                  className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl cursor-pointer"
+                  className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl cursor-pointer"
                 >
                   {addingBucket ? 'Creating...' : 'Create Bucket'}
                 </button>

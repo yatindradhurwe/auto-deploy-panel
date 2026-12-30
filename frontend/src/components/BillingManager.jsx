@@ -54,7 +54,7 @@ function AiTokensSection({ apiBaseUrl, token }) {
         </div>
         <div className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl border ${data.balance > 0 ? 'border-amber-500/30 bg-amber-500/10 text-amber-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-300'}`}>
           <Coins className="w-5 h-5" />
-          <span className="text-lg font-black tabular-nums">{fmtTokens(Math.max(data.balance, 0))}</span>
+          <span className="text-lg font-bold tabular-nums">{fmtTokens(Math.max(data.balance, 0))}</span>
           <span className="text-xs font-semibold">tokens left</span>
         </div>
       </div>
@@ -68,14 +68,14 @@ function AiTokensSection({ apiBaseUrl, token }) {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {data.packs.map((pack) => (
-            <div key={pack.id} className="bg-slate-900/80 border border-slate-800 hover:border-slate-700 rounded-3xl p-5 flex flex-col gap-3">
+            <div key={pack.id} className="bg-slate-900/80 border border-slate-800 hover:border-slate-700 rounded-2xl p-5 flex flex-col gap-3">
               <h3 className="text-base font-bold text-white">{pack.name}</h3>
-              <div className="text-2xl font-black text-white tabular-nums">{fmtTokens(pack.tokens)} <span className="text-xs text-slate-400 font-medium">tokens</span></div>
+              <div className="text-2xl font-bold text-white tabular-nums">{fmtTokens(pack.tokens)} <span className="text-xs text-slate-400 font-medium">tokens</span></div>
               <div className="text-sm text-slate-300">{formatMoney(pack.price, data.currency)}</div>
               <button
                 disabled={buying === pack.id}
                 onClick={() => buy(pack)}
-                className="mt-auto w-full py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-onaccent disabled:opacity-50 flex items-center justify-center gap-1.5"
+                className="mt-auto w-full py-2.5 rounded-xl font-bold text-xs bg-amber-400 hover:bg-amber-300 text-[#1a1200] disabled:opacity-50 flex items-center justify-center gap-1.5"
               >
                 {buying === pack.id ? <Zap className="w-4 h-4 animate-spin" /> : <><Coins className="w-4 h-4" /><span>Buy tokens</span></>}
               </button>
@@ -87,7 +87,7 @@ function AiTokensSection({ apiBaseUrl, token }) {
       {recent.length > 0 && (
         <div className="bg-slate-900/60 border border-slate-800 rounded-2xl overflow-x-auto">
           <table className="w-full min-w-[520px] text-left text-xs text-slate-300">
-            <thead className="text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-800">
+            <thead className="text-slate-500 uppercase text-[11px] tracking-wider border-b border-slate-800">
               <tr><th className="px-4 py-2.5">When</th><th className="px-4 py-2.5">Activity</th><th className="px-4 py-2.5 text-right">Tokens</th></tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
@@ -151,7 +151,7 @@ export default function BillingManager({ apiBaseUrl = '' }) {
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-slate-400 font-mono flex items-center justify-center space-x-2">
+      <div className="p-8 text-center text-slate-400 flex items-center justify-center space-x-2">
         <Zap className="w-5 h-5 animate-spin text-cyan-400" />
         <span>Loading subscription & entitlement status...</span>
       </div>
@@ -161,25 +161,21 @@ export default function BillingManager({ apiBaseUrl = '' }) {
   const { subscription, plan, plans, usage } = summary || {}
 
   return (
-    <div className="sm:p-6 space-y-8 max-w-7xl mx-auto">
+    <div className="space-y-8">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-900/90 to-cyan-950/40 border border-slate-800 rounded-3xl p-5 sm:p-8 relative overflow-hidden backdrop-blur-xl">
+      <div>
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-xs font-semibold mb-3">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Current Subscription: {plan?.name || 'Starter'} Plan</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">Billing & Quota Entitlements</h1>
-            <p className="text-slate-400 text-sm mt-1">Manage your organization's subscription tier, server limits, and deployment quotas.</p>
+            <h1 className="text-2xl sm:text-[28px] leading-tight font-semibold text-white tracking-tight">Plans & billing</h1>
+            <p className="text-slate-400 text-sm mt-1">Your plan, its limits and AI tokens.</p>
           </div>
 
-          <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-5 flex items-center space-x-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex items-center space-x-4">
             <div className="p-3 bg-cyan-500/10 border border-cyan-500/20 rounded-xl text-cyan-400">
               <CreditCard className="w-6 h-6" />
             </div>
             <div>
-              <div className="text-xs text-slate-400 uppercase font-semibold">Active Tier</div>
+              <div className="text-xs text-slate-400 uppercase font-semibold">Current plan</div>
               <div className="text-xl font-bold text-white">{plan?.name} ({formatMoney(plan?.priceMonthly, summary?.currency)}/mo)</div>
               {(() => {
                 const end = new Date(subscription?.currentPeriodEnd || Date.now()).toLocaleDateString()
@@ -236,28 +232,28 @@ export default function BillingManager({ apiBaseUrl = '' }) {
 
       {/* Available Plans Pricing Grid */}
       <div>
-        <h2 className="text-xl font-bold text-white mb-4">Select Subscription Tier</h2>
+        <h2 className="text-xl font-bold text-white mb-4">Choose a plan</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {Object.values(plans || {}).map((p) => {
             const isCurrent = p.id === plan?.id
             return (
               <div
                 key={p.id}
-                className={`bg-slate-900/80 border rounded-3xl p-6 flex flex-col justify-between transition-all relative ${
+                className={`bg-slate-900/80 border rounded-2xl p-6 flex flex-col justify-between transition-all relative ${
                   isCurrent
-                    ? 'border-cyan-500 bg-cyan-950/10 shadow-xl shadow-cyan-500/10'
+                    ? 'border-cyan-500 bg-cyan-950/10 shadow-xl'
                     : 'border-slate-800 hover:border-slate-700'
                 }`}
               >
                 {isCurrent && (
-                  <span className="absolute -top-3 right-6 px-3 py-1 bg-cyan-500 text-slate-950 text-[10px] font-black uppercase rounded-full tracking-wider shadow">
+                  <span className="absolute -top-3 right-6 px-3 py-1 bg-accent text-onaccent text-[11px] font-bold uppercase rounded-full tracking-wider shadow">
                     Current Active Plan
                   </span>
                 )}
                 <div>
                   <h3 className="text-lg font-bold text-white mb-1">{p.name}</h3>
                   <div className="flex items-baseline space-x-1 my-3">
-                    <span className="text-3xl font-black text-white">{formatMoney(p.priceMonthly, summary?.currency)}</span>
+                    <span className="text-3xl font-bold text-white">{formatMoney(p.priceMonthly, summary?.currency)}</span>
                     <span className="text-xs text-slate-400 font-medium">/month</span>
                   </div>
 
@@ -287,7 +283,7 @@ export default function BillingManager({ apiBaseUrl = '' }) {
                   className={`w-full py-3 rounded-xl font-bold text-xs transition-all flex items-center justify-center space-x-1.5 ${
                     isCurrent
                       ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
-                      : 'bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-onaccent shadow-lg shadow-cyan-500/20'
+                      : 'bg-accent hover:bg-accent-hover text-onaccent shadow-lg'
                   }`}
                 >
                   {upgrading === p.id ? (

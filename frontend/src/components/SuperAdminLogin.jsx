@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Crown, Mail, Lock, ShieldCheck, ArrowRight, Loader2 } from 'lucide-react'
 import { useAuth } from '../store/AuthContext'
 import ThemeToggle from './ThemeToggle'
+import Brand from './shell/Brand'
 
 /**
  * Sign-in for platform staff (super admins) at /admin/login. Organization admins use /login.
@@ -31,19 +32,11 @@ export default function SuperAdminLogin() {
 
   return (
     <div className="min-h-screen bg-slate-950 app-canvas text-slate-100 flex flex-col font-sans selection:bg-purple-500/30">
-      <header className="border-b border-purple-500/20 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center space-x-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-amber-500 flex items-center justify-center shadow-lg shadow-purple-500/20">
-            <Crown className="w-5 h-5 text-amber-300" />
-          </div>
-          <div>
-            <div className="font-extrabold text-sm tracking-tight text-white">AutoDeploy</div>
-            <div className="text-[10px] font-mono font-bold tracking-wider text-purple-300">SUPER ADMIN CONSOLE</div>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
+      <header className="h-16 shrink-0 px-4 sm:px-6 flex items-center justify-between gap-3">
+        <Brand admin tag="Admin" />
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <ThemeToggle compact />
-          <a href="/login" className="text-xs text-slate-400 hover:text-cyan-300 font-semibold">Organization login →</a>
+          <a href="/login" className="btn btn-secondary !h-9"><span className="hidden sm:inline">Organization sign in</span><span className="sm:hidden">Organization</span></a>
         </div>
       </header>
 
@@ -54,9 +47,6 @@ export default function SuperAdminLogin() {
       )}
 
       <main className="flex-1 flex items-center justify-center p-6 relative overflow-hidden">
-        <div className="absolute top-1/4 right-1/4 w-96 h-96 bg-purple-600/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-1/4 left-1/4 w-96 h-96 bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
-
         <div className="w-full max-w-md bg-slate-900/80 border border-purple-500/30 rounded-2xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl relative z-10">
           <div className="text-center mb-8">
             <div className="w-12 h-12 rounded-2xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
@@ -91,7 +81,7 @@ export default function SuperAdminLogin() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-onaccent font-bold rounded-xl shadow-lg shadow-purple-500/25 flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+              className="w-full py-3.5 bg-purple-600 hover:bg-purple-500 text-onaccent font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
             >
               {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <ArrowRight className="w-5 h-5" />}
               <span>{loading ? 'Signing in…' : 'Sign in to console'}</span>

@@ -17,10 +17,10 @@ import { useAuth } from '../store/AuthContext'
  */
 
 const THEME = {
-  background: '#0b1020',
+  background: '#0c0e13',
   foreground: '#e2e8f0',
   cursor: '#34d399',
-  cursorAccent: '#0b1020',
+  cursorAccent: '#0c0e13',
   selectionBackground: '#334155',
   black: '#1e293b', red: '#f87171', green: '#34d399', yellow: '#fbbf24', blue: '#60a5fa', magenta: '#c084fc', cyan: '#22d3ee', white: '#e2e8f0',
   brightBlack: '#64748b', brightRed: '#fca5a5', brightGreen: '#6ee7b7', brightYellow: '#fde68a', brightBlue: '#93c5fd', brightMagenta: '#d8b4fe', brightCyan: '#67e8f9', brightWhite: '#f8fafc'
@@ -200,15 +200,15 @@ export default function SshConsole({ projectPath = '', serverId = '', title = 'S
   const btn = 'h-7 w-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer transition'
 
   return (
-    <div className={`${fullscreen ? 'fixed inset-0 z-[60] rounded-none' : `relative rounded-2xl ${className}`} flex flex-col overflow-hidden border border-white/10 bg-[#0b1020] shadow-2xl`}>
+    <div className={`${fullscreen ? 'fixed inset-0 z-[60] rounded-none' : `relative rounded-2xl ${className}`} flex flex-col overflow-hidden border border-white/10 bg-[#0c0e13] shadow-2xl`}>
       <div className="flex items-center gap-2 px-3 py-2 border-b border-white/10 bg-slate-950/80">
         <TerminalSquare className="w-4 h-4 text-emerald-400 shrink-0" />
-        <span className="text-xs font-bold text-white whitespace-nowrap">{title}</span>
+        <span className="text-xs font-bold text-white truncate min-w-0">{title}</span>
         <span className="hidden md:inline text-[11px] font-mono text-slate-500 truncate min-w-0">
           {current?.info ? `${current.info.server}${current.info.cwd ? ` : ${current.info.cwd}` : ''}` : ''}
         </span>
-        <span className="flex items-center gap-1.5 text-[11px] text-slate-400 ml-auto whitespace-nowrap">
-          <span className={`w-2 h-2 rounded-full ${st.dot}`} />{st.label}
+        <span title={st.label} className="flex items-center gap-1.5 text-[11px] text-slate-400 ml-auto whitespace-nowrap">
+          <span className={`w-2 h-2 rounded-full ${st.dot}`} /><span className="hidden sm:inline">{st.label}</span>
         </span>
         <div className="flex items-center gap-0.5 shrink-0">
           <button onClick={() => zoom(-1)} title="Smaller text" className={btn}><ZoomOut className="w-3.5 h-3.5" /></button>
@@ -226,7 +226,7 @@ export default function SshConsole({ projectPath = '', serverId = '', title = 'S
           <div
             key={t.id}
             onClick={() => setActiveId(t.id)}
-            className={`group flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-t-lg text-[11px] font-mono cursor-pointer whitespace-nowrap border border-b-0 ${t.id === activeId ? 'bg-[#0b1020] text-emerald-200 border-white/10' : 'text-slate-500 border-transparent hover:text-slate-300'}`}
+            className={`group flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-t-lg text-[11px] cursor-pointer whitespace-nowrap border border-b-0 ${t.id === activeId ? 'bg-[#0c0e13] text-emerald-200 border-white/10' : 'text-slate-500 border-transparent hover:text-slate-300'}`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${(STATUS[t.status] || STATUS.connecting).dot}`} />
             <span>{projectPath ? 'project' : 'shell'} {i + 1}</span>

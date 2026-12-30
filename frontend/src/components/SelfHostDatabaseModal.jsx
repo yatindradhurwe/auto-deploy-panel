@@ -123,16 +123,16 @@ export default function SelfHostDatabaseModal({ project, isOpen, onClose, onSucc
 
   return (
     <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto font-sans" onClick={close}>
-      <div className="bg-slate-900 border border-white/15 rounded-3xl max-w-xl w-full p-6 space-y-5 shadow-2xl font-mono text-xs text-slate-100 my-8" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-slate-900 border border-white/15 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl text-xs text-slate-100 my-8" onClick={(e) => e.stopPropagation()}>
 
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 pb-4">
           <div className="flex items-center space-x-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-600 to-cyan-600 flex items-center justify-center font-bold text-slate-950 text-xl shadow-lg shadow-emerald-500/20 shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-700 flex items-center justify-center font-bold text-onaccent text-xl shadow-lg shrink-0">
               ⚡
             </div>
             <div className="min-w-0">
-              <h3 className="font-black text-white text-base tracking-tight">Self-Host Database for Project</h3>
+              <h3 className="font-bold text-white text-base tracking-tight">Self-Host Database for Project</h3>
               <p className="text-[11px] text-emerald-400 font-mono truncate">
                 Give <span className="text-white font-bold">{project.name}</span> a database on {activeServer?.name || 'this server'}
               </p>
@@ -195,7 +195,7 @@ export default function SelfHostDatabaseModal({ project, isOpen, onClose, onSucc
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Mode Selector */}
               <div className="space-y-2">
-                <label className="text-slate-300 font-bold block uppercase text-[10px] tracking-wider">
+                <label className="text-slate-300 font-bold block uppercase text-[11px] tracking-wider">
                   Choose Database Architecture:
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -214,14 +214,14 @@ export default function SelfHostDatabaseModal({ project, isOpen, onClose, onSucc
                         {mode === m.id && <Check className={`w-4 h-4 ${m.check}`} />}
                       </div>
                       <div>
-                        <div className="font-extrabold text-white text-xs">{m.title}</div>
-                        <div className={`text-[10px] mt-0.5 ${m.subColor}`}>{m.sub}</div>
+                        <div className="font-semibold text-white text-xs">{m.title}</div>
+                        <div className={`text-[11px] mt-0.5 ${m.subColor}`}>{m.sub}</div>
                       </div>
                     </button>
                   ))}
                 </div>
                 {!canManageStacks && (
-                  <p className="text-[10px] text-slate-500">Supabase stacks are server-wide; an organization owner or admin can set one up.</p>
+                  <p className="text-[11px] text-slate-500">Supabase stacks are server-wide; an organization owner or admin can set one up.</p>
                 )}
               </div>
 
@@ -280,7 +280,7 @@ export default function SelfHostDatabaseModal({ project, isOpen, onClose, onSucc
                       <button
                         type="button"
                         onClick={() => setDbPassword(generatePassword())}
-                        className="text-[11px] text-emerald-400 hover:text-emerald-300 font-mono flex items-center gap-1"
+                        className="text-[11px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
                       >
                         <RefreshCw className="w-3 h-3" />
                         <span>Generate New</span>
@@ -318,7 +318,7 @@ export default function SelfHostDatabaseModal({ project, isOpen, onClose, onSucc
                     onChange={(e) => setDomain(e.target.value)}
                     className="w-full p-2.5 bg-slate-950 border border-white/10 rounded-xl text-white focus:outline-none focus:border-emerald-500 font-mono shadow-inner"
                   />
-                  <p className="text-[10px] text-slate-500">
+                  <p className="text-[11px] text-slate-500">
                     The app's own domain gets /auth/v1, /rest/v1 and /storage/v1 added to it. A new domain gets its own nginx site (point its DNS at this server).
                   </p>
                 </div>
@@ -337,7 +337,7 @@ export default function SelfHostDatabaseModal({ project, isOpen, onClose, onSucc
                 </label>
               </div>
 
-              <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl text-[11px] text-emerald-300 font-mono space-y-1">
+              <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl text-[11px] text-emerald-300 space-y-1">
                 <div className="font-bold flex items-center gap-1.5">
                   {mode === 'existing' ? <Link2 className="w-3.5 h-3.5 text-amber-300" /> : <Sparkles className="w-3.5 h-3.5 text-amber-300" />}
                   <span>{mode === 'existing' ? 'Link and wire up' : 'Self-hosting on this server'}</span>
@@ -363,7 +363,7 @@ export default function SelfHostDatabaseModal({ project, isOpen, onClose, onSucc
                 <button
                   type="submit"
                   disabled={loading || (mode === 'existing' && !existingApp)}
-                  className="px-5 py-2.5 bg-gradient-to-r from-emerald-500 via-teal-600 to-cyan-600 hover:from-emerald-400 hover:to-cyan-500 text-slate-950 font-black rounded-xl shadow-lg flex items-center space-x-2 cursor-pointer transition disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-onaccent font-bold rounded-xl shadow-lg flex items-center space-x-2 cursor-pointer transition disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5 fill-current" />}
                   <span>{loading ? (mode === 'supabase' ? 'Installing Supabase…' : 'Provisioning…') : mode === 'existing' ? 'Link Stack' : 'Create & Attach Database'}</span>

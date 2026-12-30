@@ -173,7 +173,7 @@ export default function ProfilePage({ apiBaseUrl = '' }) {
     <div className="space-y-6 font-sans">
       <Card>
         <div className="flex flex-wrap items-center gap-4">
-          <div className={`w-14 h-14 rounded-2xl flex items-center justify-center text-xl font-black text-slate-950 shrink-0 ${isSuperAdmin ? 'bg-amber-400' : 'bg-cyan-400'}`}>
+          <div className={`w-14 h-14 rounded-2xl flex items-center justify-center text-xl font-bold text-slate-950 shrink-0 ${isSuperAdmin ? 'bg-amber-400' : 'bg-cyan-400'}`}>
             {(profile.fullName || profile.email || 'U').charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
@@ -304,7 +304,7 @@ export default function ProfilePage({ apiBaseUrl = '' }) {
               </Field>
             ))}
           </div>
-          <p className="text-[11px] text-slate-500 font-mono">Organization ID: {organization.id} · created {formatDate(organization.createdAt)}</p>
+          <p className="text-[11px] text-slate-500">Organization ID: {organization.id} · created {formatDate(organization.createdAt)}</p>
           {notice('firm')}
           {access.canEditOrganization && (
             <div className="flex justify-end">

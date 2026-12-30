@@ -434,7 +434,7 @@ export default function AdminUsers({ apiBaseUrl, currentUser }) {
         {loading && !data ? <Loading /> : users.length === 0 ? <EmptyState icon={Users}>No users match these filters.</EmptyState> : (
           <div className="overflow-x-auto -mx-4 sm:mx-0">
             <table className="w-full min-w-[820px] text-left text-xs text-slate-300">
-              <thead className="text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-800">
+              <thead className="text-slate-500 uppercase text-[11px] tracking-wider border-b border-slate-800">
                 <tr>
                   <th className="px-3 py-2.5 w-8">
                     <Checkbox label="Select all" checked={allChecked} indeterminate={checked.size > 0 && !allChecked} onChange={(on) => setChecked(on ? new Set(users.map((u) => u.id)) : new Set())} />

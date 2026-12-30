@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { PageHeader } from './shell/PanelShell'
 import {
   Activity, Play, Square, RotateCw, Trash2, Terminal, RefreshCw,
   Search, Copy, Check, Filter, Cpu, HardDrive, ShieldCheck, Zap, AlertCircle
@@ -225,28 +226,10 @@ export default function LogsTelemetryManager({ project, initialApp }) {
   return (
     <div className="space-y-6 text-slate-100 font-sans">
       {/* Top Header Card */}
-      <div className="bg-slate-900/80 border border-white/10 backdrop-blur-2xl rounded-3xl p-6 shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 rounded-2xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 shadow-inner">
-              <Activity className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
-                PM2 Process Manager & Live Log Telemetry
-                <span className="text-[10px] bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 px-2.5 py-0.5 rounded-full font-mono font-bold">REAL-TIME</span>
-              </h2>
-              <p className="text-xs text-slate-400 font-mono mt-0.5">
-                Inspect active node processes, restart/reload services, and tail real-time output streams.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center space-x-3">
+      <PageHeader flush title="Logs & processes" description="Restart PM2 processes and follow their output live." actions={<>
           <button
             onClick={() => setAutoRefresh(!autoRefresh)}
-            className={`text-xs px-3.5 py-2 rounded-xl font-mono flex items-center space-x-2 transition border cursor-pointer ${
+            className={`text-xs px-3.5 py-2 rounded-xl flex items-center space-x-2 transition border cursor-pointer ${
               autoRefresh
                 ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
                 : 'bg-slate-800 text-slate-400 border-white/10 hover:text-slate-200'
@@ -257,13 +240,12 @@ export default function LogsTelemetryManager({ project, initialApp }) {
           </button>
           <button
             onClick={fetchPM2Status}
-            className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 px-4 py-2 rounded-xl font-mono flex items-center space-x-2 transition cursor-pointer"
+            className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 px-4 py-2 rounded-xl flex items-center space-x-2 transition cursor-pointer"
           >
             <RotateCw className="w-3.5 h-3.5 text-slate-300" />
             <span>Refresh All</span>
           </button>
-        </div>
-      </div>
+        </>} />
 
       {/* Process Control Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -276,7 +258,7 @@ export default function LogsTelemetryManager({ project, initialApp }) {
               onClick={() => setSelectedApp(proc.name)}
               className={`p-5 rounded-2xl border transition-all duration-300 cursor-pointer relative overflow-hidden ${
                 isSelected
-                  ? 'bg-slate-900/90 border-cyan-500/60 shadow-xl shadow-cyan-950/40 ring-1 ring-cyan-500/30'
+                  ? 'bg-slate-900/90 border-cyan-500/60 shadow-xl ring-1 ring-cyan-500/30'
                   : 'bg-slate-950/60 border-white/10 hover:border-white/20 hover:bg-slate-900/60'
               }`}
             >
@@ -284,12 +266,12 @@ export default function LogsTelemetryManager({ project, initialApp }) {
                 <div>
                   <div className="flex items-center space-x-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
-                    <h3 className="font-bold text-sm text-white font-mono tracking-wide">{proc.name}</h3>
+                    <h3 className="font-bold text-sm text-white tracking-wide">{proc.name}</h3>
                   </div>
-                  <span className="text-[10px] text-slate-400 font-mono">ID #{proc.pm_id}</span>
+                  <span className="text-[11px] text-slate-400 font-mono">ID #{proc.pm_id}</span>
                 </div>
                 <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                  className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border ${
                     isOnline
                       ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                       : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
@@ -302,19 +284,19 @@ export default function LogsTelemetryManager({ project, initialApp }) {
               {/* Specs */}
               <div className="grid grid-cols-2 gap-2 mt-4 text-[11px] font-mono text-slate-300 bg-slate-900/80 p-2.5 rounded-xl border border-white/5">
                 <div>
-                  <span className="text-slate-500 block text-[9px]">CPU USAGE</span>
+                  <span className="text-slate-500 block text-[10px]">CPU USAGE</span>
                   <span className="font-bold text-cyan-300">{proc.cpu || 0}%</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[9px]">MEMORY</span>
+                  <span className="text-slate-500 block text-[10px]">MEMORY</span>
                   <span className="font-bold text-cyan-300">{proc.memory || 0} MB</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[9px]">RESTARTS</span>
+                  <span className="text-slate-500 block text-[10px]">RESTARTS</span>
                   <span className="font-bold text-amber-300">{proc.restarts || 0}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[9px]">LOG STREAM</span>
+                  <span className="text-slate-500 block text-[10px]">LOG STREAM</span>
                   <span className="font-bold text-emerald-300">{isSelected ? 'ACTIVE' : 'SELECT'}</span>
                 </div>
               </div>
@@ -325,7 +307,7 @@ export default function LogsTelemetryManager({ project, initialApp }) {
                   onClick={(e) => { e.stopPropagation(); handleProcessAction('restart', proc.pm_id, proc.name) }}
                   disabled={actionLoading === `restart-${proc.pm_id}`}
                   title="Restart PM2 App"
-                  className="flex-1 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[10px] font-mono py-1.5 rounded-lg flex items-center justify-center space-x-1 transition cursor-pointer"
+                  className="flex-1 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[11px] py-1.5 rounded-lg flex items-center justify-center space-x-1 transition cursor-pointer"
                 >
                   <RotateCw className="w-3 h-3" />
                   <span>Restart</span>
@@ -335,7 +317,7 @@ export default function LogsTelemetryManager({ project, initialApp }) {
                   onClick={(e) => { e.stopPropagation(); handleProcessAction('reload', proc.pm_id, proc.name) }}
                   disabled={actionLoading === `reload-${proc.pm_id}`}
                   title="Zero-downtime Reload"
-                  className="flex-1 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[10px] font-mono py-1.5 rounded-lg flex items-center justify-center space-x-1 transition cursor-pointer"
+                  className="flex-1 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[11px] py-1.5 rounded-lg flex items-center justify-center space-x-1 transition cursor-pointer"
                 >
                   <Zap className="w-3 h-3" />
                   <span>Reload</span>
@@ -356,7 +338,7 @@ export default function LogsTelemetryManager({ project, initialApp }) {
       </div>
 
       {/* Terminal Log Console */}
-      <div className="bg-slate-950 border border-white/10 rounded-3xl overflow-hidden shadow-2xl">
+      <div className="bg-slate-950 border border-white/10 rounded-2xl overflow-hidden shadow-2xl">
         {/* Terminal Header */}
         <div className="bg-slate-900/90 px-6 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center space-x-3">
@@ -389,7 +371,7 @@ export default function LogsTelemetryManager({ project, initialApp }) {
 
             <button
               onClick={() => fetchLogs(selectedApp)}
-              className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 px-3 py-1.5 rounded-xl font-mono flex items-center space-x-1.5 transition cursor-pointer"
+              className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 px-3 py-1.5 rounded-xl flex items-center space-x-1.5 transition cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingLogs ? 'animate-spin' : ''}`} />
               <span>Fetch</span>
@@ -397,7 +379,7 @@ export default function LogsTelemetryManager({ project, initialApp }) {
 
             <button
               onClick={handleCopyLogs}
-              className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 px-3 py-1.5 rounded-xl font-mono flex items-center space-x-1.5 transition cursor-pointer"
+              className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 px-3 py-1.5 rounded-xl flex items-center space-x-1.5 transition cursor-pointer"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-300" />}
               <span>{copied ? 'Copied' : 'Copy'}</span>

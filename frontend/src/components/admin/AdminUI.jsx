@@ -4,7 +4,7 @@ import { X, Search, AlertCircle, CheckCircle2, Copy, Check, Loader2 } from 'luci
 
 export function Card({ title, subtitle, icon: Icon, actions, children, className = '' }) {
   return (
-    <section className={`relative bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 backdrop-blur-xl space-y-4 shadow-xl shadow-slate-950/20 ${className}`}>
+    <section className={`relative bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-6 backdrop-blur-xl space-y-4 shadow-xl shadow-slate-950/20 ${className}`}>
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           {title && (
@@ -33,16 +33,15 @@ export function StatCard({ label, value, hint, icon: Icon, tone = 'text-cyan-400
   return (
     <Tag
       onClick={onClick}
-      className={`group relative overflow-hidden text-left w-full bg-slate-900/80 border rounded-2xl p-5 flex items-center justify-between gap-3 shadow-lg transition ${alert ? 'border-amber-500/40' : 'border-slate-800'} ${onClick ? 'cursor-pointer hover:border-purple-500/40 hover:-translate-y-0.5' : ''}`}
+      className={`group relative overflow-hidden text-left w-full bg-slate-900/80 border rounded-2xl p-4 sm:p-5 flex items-start justify-between gap-3 transition-colors ${alert ? 'border-amber-500/40' : 'border-slate-800'} ${onClick ? 'cursor-pointer hover:border-slate-600' : ''}`}
     >
-      <span className={`absolute inset-x-0 top-0 h-0.5 bg-current opacity-60 ${tone}`} aria-hidden="true" />
       <div className="min-w-0">
-        <div className="text-[11px] text-slate-400 font-semibold uppercase tracking-wide">{label}</div>
-        <div className="text-2xl sm:text-3xl font-black text-white mt-1.5 tabular-nums">{value}</div>
+        <div className="text-xs text-slate-400 font-medium">{label}</div>
+        <div className="text-2xl sm:text-3xl font-bold text-white mt-1.5 tabular-nums">{value}</div>
         {hint && <div className="text-[11px] text-slate-500 mt-1 truncate">{hint}</div>}
       </div>
       {Icon && (
-        <div className={`p-3 bg-slate-950 border border-slate-800 rounded-xl shrink-0 transition group-hover:scale-105 ${tone}`}>
+        <div className={`hidden sm:block shrink-0 ${tone}`}>
           <Icon className="w-5 h-5" />
         </div>
       )}
@@ -56,9 +55,9 @@ const AVATAR_TONES = ['from-purple-500 to-indigo-500', 'from-cyan-500 to-blue-50
 export function Avatar({ name = '', size = 'md' }) {
   const initials = String(name).trim().split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?'
   const tone = AVATAR_TONES[[...String(name)].reduce((n, c) => n + c.charCodeAt(0), 0) % AVATAR_TONES.length]
-  const sizes = { sm: 'w-7 h-7 text-[10px]', md: 'w-9 h-9 text-xs', lg: 'w-12 h-12 text-sm' }
+  const sizes = { sm: 'w-7 h-7 text-[11px]', md: 'w-9 h-9 text-xs', lg: 'w-12 h-12 text-sm' }
   return (
-    <span className={`inline-flex items-center justify-center rounded-full bg-gradient-to-br ${tone} text-onaccent font-black shrink-0 ${sizes[size] || sizes.md}`} aria-hidden="true">
+    <span className={`inline-flex items-center justify-center rounded-full bg-gradient-to-br ${tone} text-onaccent font-bold shrink-0 ${sizes[size] || sizes.md}`} aria-hidden="true">
       {initials}
     </span>
   )
@@ -71,7 +70,7 @@ export function UsageBar({ label, current = 0, max = 0 }) {
   const color = over ? 'bg-rose-500' : pct >= 80 ? 'bg-amber-400' : 'bg-purple-500'
   return (
     <div className="space-y-1 min-w-0">
-      <div className="flex justify-between gap-2 text-[10px]">
+      <div className="flex justify-between gap-2 text-[11px]">
         <span className="text-slate-500 truncate">{label}</span>
         <span className={`tabular-nums font-bold ${over ? 'text-rose-300' : 'text-slate-300'}`}>{current}/{max}</span>
       </div>
@@ -107,7 +106,7 @@ const BADGE_TONES = {
 
 export function Badge({ tone = 'slate', children }) {
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${BADGE_TONES[tone] || BADGE_TONES.slate}`}>
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[11px] font-bold whitespace-nowrap ${BADGE_TONES[tone] || BADGE_TONES.slate}`}>
       {children}
     </span>
   )
@@ -119,7 +118,7 @@ export function StatusBadge({ status, suspendedLabel = 'Suspended' }) {
 
 export function Button({ variant = 'secondary', size = 'md', loading = false, children, className = '', ...props }) {
   const variants = {
-    primary: 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-onaccent border-transparent shadow-lg shadow-purple-500/20',
+    primary: 'bg-purple-600 hover:bg-purple-500 text-onaccent border-transparent shadow-lg',
     secondary: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700',
     danger: 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border-rose-500/30',
     success: 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border-emerald-500/30',

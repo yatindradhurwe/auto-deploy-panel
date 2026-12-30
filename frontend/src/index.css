@@ -19,8 +19,7 @@ body {
 
 body {
   margin: 0;
-  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
-  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'ss01';
+  font-family: 'Geist', 'Inter', ui-sans-serif, system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -32,7 +31,7 @@ h1, h2, h3 {
 }
 
 code, pre, kbd {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-family: 'Geist Mono', 'JetBrains Mono', ui-monospace, monospace;
 }
 
 ::selection {
@@ -51,18 +50,39 @@ html.theme-switching *::after {
   outline-offset: 2px;
 }
 
-/* Full-page backgrounds get a soft ambient glow */
-.app-canvas {
-  background-image:
-    radial-gradient(900px 520px at 0% -10%, rgb(var(--c-cyan-500) / 0.09), transparent 60%),
-    radial-gradient(800px 520px at 100% 0%, rgb(var(--c-purple-500) / 0.08), transparent 60%),
-    radial-gradient(700px 500px at 50% 120%, rgb(var(--c-indigo-500) / 0.05), transparent 60%);
-  background-attachment: fixed;
+/* Panel frame (components/shell). --shell-top is the height of the "Viewing as" banner, if shown;
+   --chrome is everything around the page, for screens that fill the window. */
+.panel-shell { --bar: 3.5rem; --chrome: 8.25rem; }
+@media (min-width: 768px) { .panel-shell { --chrome: 5rem; } }
+@media (min-width: 1024px) { .panel-shell { --bar: 4rem; --chrome: 5.5rem; } }
+.shell-bar { top: var(--shell-top, 0px); }
+.shell-side {
+  top: calc(var(--shell-top, 0px) + var(--bar));
+  height: calc(100dvh - var(--shell-top, 0px) - var(--bar));
 }
-[data-theme='light'] .app-canvas {
-  background-image:
-    radial-gradient(900px 520px at 0% -10%, rgb(var(--c-cyan-500) / 0.08), transparent 60%),
-    radial-gradient(800px 520px at 100% 0%, rgb(var(--c-purple-500) / 0.06), transparent 60%);
+.shell-tabs { padding-bottom: env(safe-area-inset-bottom); }
+.shell-tabs.p-4 { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .shell-pop { animation: shell-pop 120ms ease-out; }
+  .shell-fade { animation: shell-fade 160ms ease-out; }
+  .shell-sheet { animation: shell-sheet 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+  .animate-spin { animation-duration: 1.5s !important; }
+}
+@keyframes shell-pop { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes shell-fade { from { opacity: 0; } }
+@keyframes shell-sheet { from { transform: translateY(100%); } }
+
+/* Shared controls */
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-primary { @apply bg-accent hover:bg-accent-hover text-onaccent; }
+  .btn-secondary { @apply border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200; }
+  .btn-icon { @apply inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0; }
+  .panel-card { @apply rounded-2xl border border-slate-800 bg-slate-900; }
 }
 
 /* Light theme: surfaces are white cards on a soft grey canvas, so give them gentle elevation */

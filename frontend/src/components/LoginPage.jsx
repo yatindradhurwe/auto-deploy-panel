@@ -63,20 +63,20 @@ export default function LoginPage({ onLoginSuccess }) {
       <div className="w-full max-w-md relative z-10">
         {/* Console Logo & Header */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center p-3.5 bg-slate-900/80 border border-white/10 rounded-3xl shadow-2xl shadow-cyan-500/10 mb-4 group hover:border-cyan-500/50 transition-all ring-1 ring-white/10 backdrop-blur-xl">
+          <div className="inline-flex items-center justify-center p-3.5 bg-slate-900/80 border border-white/10 rounded-2xl shadow-2xl mb-4 group hover:border-cyan-500/50 transition-all ring-1 ring-white/10 backdrop-blur-xl">
             <Server className="w-10 h-10 text-cyan-400 group-hover:scale-110 transition-transform duration-300 drop-shadow" />
           </div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-white flex items-center justify-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight text-white flex items-center justify-center gap-2">
             AutoDeploy Console
-            <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-cyan-950/90 border border-cyan-800 text-cyan-300 font-mono font-bold tracking-wider">
+            <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-cyan-950/90 border border-cyan-800 text-cyan-300 font-mono font-bold tracking-wider">
               PRO STUDIO v2.0
             </span>
           </h1>
-          <p className="text-slate-400 text-xs mt-1.5 font-mono">Sign in with your Admin credentials to enter the Studio</p>
+          <p className="text-slate-400 text-xs mt-1.5">Sign in with your Admin credentials to enter the Studio</p>
         </div>
 
         {/* Login Form Card - Apple Translucent Glass Card */}
-        <div className="bg-slate-900/60 backdrop-blur-2xl border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-slate-950/80 relative ring-1 ring-white/5">
+        <div className="bg-slate-900/60 backdrop-blur-2xl border border-white/10 rounded-2xl p-6 sm:p-8 shadow-2xl shadow-slate-950/80 relative ring-1 ring-white/5">
           
           {/* Preset Fill Banner */}
           <div className="mb-6 p-3.5 bg-cyan-950/60 border border-cyan-500/30 rounded-2xl flex items-center justify-between gap-3 text-xs shadow-inner">
@@ -87,7 +87,7 @@ export default function LoginPage({ onLoginSuccess }) {
             <button
               type="button"
               onClick={handleQuickFill}
-              className="px-3 py-1 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-onaccent font-bold text-[11px] rounded-xl transition-all cursor-pointer shadow-md shadow-cyan-950/40"
+              className="px-3 py-1 bg-accent hover:bg-accent-hover text-onaccent font-bold text-[11px] rounded-xl transition-all cursor-pointer shadow-md"
             >
               Quick Fill
             </button>
@@ -96,14 +96,14 @@ export default function LoginPage({ onLoginSuccess }) {
           {error && (
             <div className="mb-5 p-4 bg-rose-950/80 border border-rose-800/80 rounded-2xl flex items-start gap-3 text-xs text-rose-300 animate-fadeIn shadow-inner">
               <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-              <div className="leading-relaxed font-mono">{error}</div>
+              <div className="leading-relaxed">{error}</div>
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Email Field */}
             <div>
-              <label className="block text-[10px] font-mono font-bold text-slate-400 mb-1.5 uppercase tracking-widest">
+              <label className="block text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-widest">
                 Admin Email Address
               </label>
               <div className="relative">
@@ -123,7 +123,7 @@ export default function LoginPage({ onLoginSuccess }) {
 
             {/* Password Field */}
             <div>
-              <label className="block text-[10px] font-mono font-bold text-slate-400 mb-1.5 uppercase tracking-widest">
+              <label className="block text-[11px] font-bold text-slate-400 mb-1.5 uppercase tracking-widest">
                 Admin Password
               </label>
               <div className="relative">
@@ -149,7 +149,7 @@ export default function LoginPage({ onLoginSuccess }) {
             </div>
 
             {/* Credentials Note */}
-            <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono">
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
               <span className="flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
                 256-bit JWT Session
@@ -161,7 +161,7 @@ export default function LoginPage({ onLoginSuccess }) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 px-4 bg-gradient-to-r from-cyan-600 via-blue-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-onaccent font-extrabold rounded-2xl shadow-xl shadow-cyan-500/25 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ring-1 ring-white/20"
+              className="w-full py-3.5 px-4 bg-accent hover:bg-accent-hover text-onaccent font-semibold rounded-2xl shadow-xl flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ring-1 ring-white/20"
             >
               {loading ? (
                 <>
@@ -179,7 +179,7 @@ export default function LoginPage({ onLoginSuccess }) {
         </div>
 
         {/* Footer info */}
-        <div className="mt-8 text-center text-xs text-slate-500 font-mono">
+        <div className="mt-8 text-center text-xs text-slate-500">
           AutoDeploy Control Center &copy; 2026. Protected by JWT Auth.
         </div>
       </div>

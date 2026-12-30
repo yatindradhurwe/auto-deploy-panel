@@ -133,7 +133,7 @@ export default function AdminSupport({ apiBaseUrl }) {
       {loading && !data ? <Loading /> : tickets.length === 0 ? <EmptyState>No support tickets.</EmptyState> : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="text-left text-slate-500 uppercase text-[10px] tracking-wide">
+            <thead className="text-left text-slate-500 uppercase text-[11px] tracking-wide">
               <tr>
                 <th className="px-3 py-2">Ticket</th>
                 <th className="px-3 py-2">Organization</th>

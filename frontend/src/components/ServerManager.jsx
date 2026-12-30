@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { PageHeader } from './shell/PanelShell'
 import { Server, Activity, Cpu, HardDrive, ShieldCheck, Plus, RefreshCw, Terminal, CheckCircle2, Clock, Globe, Key, AlertTriangle, Cloud, Layers, Database, Lock, Eye, Trash2, X } from 'lucide-react'
 import { useAuth } from '../store/AuthContext'
 import { useServers } from '../store/ServersContext'
@@ -177,19 +178,19 @@ export default function ServerManager({ onSelectServer }) {
     const t = (type || 'vps').toLowerCase()
     if (t === 'shared') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[10px] font-bold uppercase">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[11px] font-bold uppercase">
           <Layers className="w-3 h-3" /> Shared Server
         </span>
       )
     } else if (t === 'cloud') {
       return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-500/10 border border-purple-500/30 text-purple-400 text-[10px] font-bold uppercase">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-500/10 border border-purple-500/30 text-purple-400 text-[11px] font-bold uppercase">
           <Cloud className="w-3 h-3" /> Cloud VM
         </span>
       )
     }
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-[10px] font-bold uppercase">
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-[11px] font-bold uppercase">
         <Server className="w-3 h-3" /> VPS Node
       </span>
     )
@@ -198,25 +199,7 @@ export default function ServerManager({ onSelectServer }) {
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-slate-900 via-slate-900/90 to-blue-950/40 border border-slate-800 rounded-2xl p-6 shadow-xl">
-        <div className="flex items-center space-x-3.5">
-          <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
-            <Server className="w-6 h-6" />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-              Server Connections Manager
-              <span className="text-xs px-2.5 py-0.5 rounded-full bg-cyan-950 border border-cyan-800 text-cyan-400 font-mono font-semibold">
-                {servers.length} Connected
-              </span>
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Connect & manage Linux VPS, Shared Hosting (cPanel/FTP), and Cloud Infrastructure (AWS, DO, GCP)
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
+      <PageHeader flush title="Servers" description={`${servers.length} connected. VPS, shared hosting (cPanel/FTP) and cloud instances.`} actions={<>
           <button
             onClick={fetchServers}
             className="p-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-xl transition cursor-pointer"
@@ -227,13 +210,12 @@ export default function ServerManager({ onSelectServer }) {
 
           {canManageServers && <button
             onClick={() => setShowAddModal(true)}
-            className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-onaccent font-semibold rounded-xl shadow-lg shadow-cyan-950/30 flex items-center gap-2 transition cursor-pointer text-xs"
+            className="px-4 py-2.5 bg-accent hover:bg-accent-hover text-onaccent font-semibold rounded-xl shadow-lg flex items-center gap-2 transition cursor-pointer text-xs"
           >
             <Plus className="w-4 h-4" />
             <span>Connect Server Node</span>
           </button>}
-        </div>
-      </div>
+        </>} />
 
       {/* Add Server Modal */}
       {showAddModal && (
@@ -256,7 +238,7 @@ export default function ServerManager({ onSelectServer }) {
                 onClick={() => setServerType('vps')}
                 className={`py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition ${
                   serverType === 'vps'
-                    ? 'bg-cyan-500 text-slate-950 font-bold shadow'
+                    ? 'bg-accent text-onaccent font-bold shadow'
                     : 'text-slate-400 hover:text-white hover:bg-slate-900'
                 }`}
               >
@@ -481,7 +463,7 @@ export default function ServerManager({ onSelectServer }) {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 text-onaccent font-bold rounded-xl hover:from-cyan-500 hover:to-blue-500 shadow-lg shadow-cyan-950/40"
+                  className="px-5 py-2 bg-accent hover:bg-accent-hover text-onaccent font-bold rounded-xl shadow-lg"
                 >
                   {saving ? 'Testing SSH login…' : 'Connect Server'}
                 </button>
@@ -531,15 +513,15 @@ export default function ServerManager({ onSelectServer }) {
               {/* Specs & Hardware load */}
               <div className="grid grid-cols-3 gap-2 my-4 bg-slate-950 p-2.5 rounded-xl border border-slate-800/80 text-center">
                 <div>
-                  <div className="text-[10px] text-slate-400 uppercase font-semibold">CPU</div>
+                  <div className="text-[11px] text-slate-400 uppercase font-semibold">CPU</div>
                   <div className="text-xs font-bold text-cyan-400 font-mono mt-0.5">{liveLoad(srv, 'cpu')}</div>
                 </div>
                 <div className="border-x border-slate-800">
-                  <div className="text-[10px] text-slate-400 uppercase font-semibold">RAM</div>
+                  <div className="text-[11px] text-slate-400 uppercase font-semibold">RAM</div>
                   <div className="text-xs font-bold text-emerald-400 font-mono mt-0.5">{liveLoad(srv, 'ram')}</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-slate-400 uppercase font-semibold">DISK</div>
+                  <div className="text-[11px] text-slate-400 uppercase font-semibold">DISK</div>
                   <div className="text-xs font-bold text-purple-400 font-mono mt-0.5">{liveLoad(srv, 'disk')}</div>
                 </div>
               </div>
@@ -566,7 +548,7 @@ export default function ServerManager({ onSelectServer }) {
                   }}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition flex items-center gap-1 cursor-pointer ${
                     srv.id === activeServer?.id
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm shadow-emerald-500/10'
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
                       : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700'
                   }`}
                 >
@@ -610,14 +592,14 @@ export default function ServerManager({ onSelectServer }) {
 
               <div className="grid grid-cols-2 gap-2 font-mono">
                 <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800">
-                  <div className="text-[10px] text-slate-500 uppercase">IP Address / Host</div>
+                  <div className="text-[11px] text-slate-500 uppercase">IP Address / Host</div>
                   <div className="text-slate-200 font-bold mt-0.5">
                     {selectedServerDetails.ipAddress || selectedServerDetails.hostname || 'N/A'}
                   </div>
                 </div>
 
                 <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800">
-                  <div className="text-[10px] text-slate-500 uppercase">Port / Protocol</div>
+                  <div className="text-[11px] text-slate-500 uppercase">Port / Protocol</div>
                   <div className="text-slate-200 font-bold mt-0.5">
                     Port {selectedServerDetails.port || 22}
                   </div>
@@ -625,7 +607,7 @@ export default function ServerManager({ onSelectServer }) {
               </div>
 
               {selectedServerDetails.serverType === 'shared' && (
-                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2 font-mono">
+                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
                   <div className="text-[11px] font-bold text-amber-400 uppercase">Shared Hosting Details</div>
                   {selectedServerDetails.cpanelUrl && (
                     <div className="flex justify-between"><span className="text-slate-500">Panel URL:</span> <span className="text-slate-200">{selectedServerDetails.cpanelUrl}</span></div>
@@ -643,7 +625,7 @@ export default function ServerManager({ onSelectServer }) {
               )}
 
               {selectedServerDetails.serverType === 'cloud' && (
-                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2 font-mono">
+                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-2">
                   <div className="text-[11px] font-bold text-purple-400 uppercase">Cloud VM Infrastructure</div>
                   <div className="flex justify-between"><span className="text-slate-500">Provider:</span> <span className="text-slate-200 uppercase">{selectedServerDetails.cloudProvider || 'AWS'}</span></div>
                   {selectedServerDetails.cloudRegion && (

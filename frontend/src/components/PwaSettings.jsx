@@ -163,8 +163,8 @@ export default function PwaSettings({ project, stored, locked, busy, onSave, api
                 <Upload className="w-3.5 h-3.5" />{stored?.hasIcons || icons ? 'Change icon' : 'Upload icon'}
                 <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" disabled={locked} onChange={(e) => onIcon(e.target.files?.[0])} />
               </label>
-              {icons?.warnSmall && <p className="text-[10px] text-amber-300 w-28">Under 512px — it may look soft on large screens.</p>}
-              {iconError && <p className="text-[10px] text-rose-300 w-28">{iconError}</p>}
+              {icons?.warnSmall && <p className="text-[11px] text-amber-300 w-28">Under 512px — it may look soft on large screens.</p>}
+              {iconError && <p className="text-[11px] text-rose-300 w-28">{iconError}</p>}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="App name"><input disabled={locked} value={form.name} maxLength={45} onChange={(e) => set('name', e.target.value)} className={inputCls} /></Field>
@@ -213,7 +213,7 @@ export default function PwaSettings({ project, stored, locked, busy, onSave, api
       )}
 
       <div className="flex justify-end">
-        <button onClick={save} disabled={busy || locked} className="px-4 py-2 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 text-onaccent font-extrabold rounded-xl text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
+        <button onClick={save} disabled={busy || locked} className="px-4 py-2 bg-accent text-onaccent font-semibold rounded-xl text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}{form.enabled ? 'Publish app' : stored?.enabled ? 'Turn off app' : 'Save'}
         </button>
       </div>

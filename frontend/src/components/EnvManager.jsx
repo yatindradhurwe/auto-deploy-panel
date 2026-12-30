@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { PageHeader } from './shell/PanelShell'
 import { Key, Save, Plus, Trash2, Eye, EyeOff, RefreshCw, FileText, CheckCircle2, Lock, Sparkles, Folder, Code } from 'lucide-react'
 import { useAuth } from '../store/AuthContext'
 import { useServers } from '../store/ServersContext'
@@ -130,28 +131,8 @@ export default function EnvManager({ project, initialProject }) {
   return (
     <div className="space-y-6 font-sans">
       {/* Top Banner & Project Target Selector */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/60 backdrop-blur-2xl border border-white/10 rounded-3xl p-6 shadow-2xl shadow-slate-950/50">
-        <div className="flex items-center space-x-4">
-          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 ring-1 ring-amber-500/20 shadow-md">
-            <Key className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex items-center gap-3 mb-1">
-              <h2 className="text-xl font-extrabold text-white tracking-tight flex items-center gap-2">
-                Environment Variables & Secrets Vault
-              </h2>
-              <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-950/90 border border-amber-800 text-amber-300 font-mono font-bold">
-                .env Manager
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 font-mono flex items-center gap-2">
-              Target Path: <span className="text-cyan-300 font-semibold">{envPath || 'Loading...'}</span>
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <label className="text-xs font-mono text-slate-400 uppercase font-bold">Project Target:</label>
+      <PageHeader flush title="Environment" description={envPath || 'Loading…'} actions={<>
+          <label className="text-xs text-slate-400 uppercase font-bold">Project Target:</label>
           <select
             value={selectedProject?.id || ''}
             onChange={(e) => {
@@ -166,31 +147,30 @@ export default function EnvManager({ project, initialProject }) {
               </option>
             ))}
           </select>
-        </div>
-      </div>
+        </>} />
 
       {saveMessage && (
-        <div className="p-4 bg-emerald-950/90 border border-emerald-800 rounded-2xl text-xs text-emerald-300 flex items-center gap-2.5 font-mono shadow-xl animate-fadeIn">
+        <div className="p-4 bg-emerald-950/90 border border-emerald-800 rounded-2xl text-xs text-emerald-300 flex items-center gap-2.5 shadow-xl animate-fadeIn">
           <CheckCircle2 className="w-4.5 h-4.5 text-emerald-400 shrink-0" />
           <span className="font-bold">{saveMessage}</span>
         </div>
       )}
 
       {/* Main .env Editor Card */}
-      <div className="bg-slate-900/60 backdrop-blur-2xl border border-white/10 rounded-3xl overflow-hidden shadow-2xl shadow-slate-950/50 space-y-0">
+      <div className="bg-slate-900/60 backdrop-blur-2xl border border-white/10 rounded-2xl overflow-hidden shadow-2xl shadow-slate-950/50 space-y-0">
         
         {/* Editor Toolbar Header */}
         <div className="p-4 border-b border-white/10 bg-slate-950/90 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
           <div className="flex items-center gap-2">
-            <span className="font-extrabold text-white uppercase font-mono tracking-wider">Project Secrets Configuration</span>
-            <span className="text-[10px] text-slate-400 font-mono bg-slate-900 px-2.5 py-0.5 rounded-xl border border-white/5 font-bold">
+            <span className="font-semibold text-white uppercase tracking-wider">Project Secrets Configuration</span>
+            <span className="text-[11px] text-slate-400 font-mono bg-slate-900 px-2.5 py-0.5 rounded-xl border border-white/5 font-bold">
               {envVars.length} Variables Defined
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             {/* View Mode Toggle */}
-            <div className="flex items-center bg-slate-900 p-1 rounded-2xl border border-white/10 font-mono text-[11px]">
+            <div className="flex items-center bg-slate-900 p-1 rounded-2xl border border-white/10 text-[11px]">
               <button
                 onClick={() => setEditMode('table')}
                 className={`px-3 py-1 rounded-xl transition cursor-pointer font-bold ${
@@ -222,7 +202,7 @@ export default function EnvManager({ project, initialProject }) {
             <button
               onClick={handleSaveEnv}
               disabled={saving}
-              className="px-4 py-1.5 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold rounded-xl text-xs flex items-center gap-1.5 transition cursor-pointer shadow-lg shadow-amber-950/50 disabled:opacity-50"
+              className="px-4 py-1.5 bg-amber-400 hover:bg-amber-300 text-[#1a1200] font-semibold rounded-xl text-xs flex items-center gap-1.5 transition cursor-pointer shadow-lg disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{saving ? 'Saving...' : 'Save .env File'}</span>
@@ -232,14 +212,14 @@ export default function EnvManager({ project, initialProject }) {
 
         {/* Editor Body */}
         {loading ? (
-          <div className="flex items-center justify-center p-12 text-slate-400 text-xs font-mono">
+          <div className="flex items-center justify-center p-12 text-slate-400 text-xs">
             <RefreshCw className="w-5 h-5 animate-spin text-amber-400 mr-2" />
             Loading project environment variables...
           </div>
         ) : editMode === 'table' ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-200">
-              <thead className="bg-slate-950/80 text-slate-400 font-mono border-b border-white/10 uppercase text-[10px] tracking-wider font-bold">
+              <thead className="bg-slate-950/80 text-slate-400 border-b border-white/10 uppercase text-[11px] tracking-wider font-bold">
                 <tr>
                   <th className="py-3.5 px-5">Variable Key</th>
                   <th className="py-3.5 px-5">Secret Value</th>

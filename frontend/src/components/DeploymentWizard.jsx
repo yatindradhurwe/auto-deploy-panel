@@ -41,7 +41,7 @@ function Dropzone({ accept, hint, onFile, disabled }) {
       onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); if (!disabled && e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]) }}
       onClick={() => !disabled && input.current?.click()}
-      className={`rounded-3xl border-2 border-dashed p-10 text-center transition cursor-pointer ${over ? 'border-cyan-400 bg-cyan-500/10' : 'border-white/15 hover:border-white/30 bg-white/[0.02]'} ${disabled ? 'opacity-50 cursor-default' : ''}`}
+      className={`rounded-2xl border-2 border-dashed p-10 text-center transition cursor-pointer ${over ? 'border-cyan-400 bg-cyan-500/10' : 'border-white/15 hover:border-white/30 bg-white/[0.02]'} ${disabled ? 'opacity-50 cursor-default' : ''}`}
     >
       <input ref={input} type="file" accept={accept} className="hidden" onChange={(e) => e.target.files[0] && onFile(e.target.files[0])} />
       <Upload className="w-8 h-8 mx-auto text-slate-400" />
@@ -543,9 +543,9 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
   useEffect(() => { if (view.result?.status === 'failed') setShowLog(true) }, [view.result?.status])
 
   // ------------------------------------------------------------------ render helpers
-  const card = 'bg-slate-900/70 backdrop-blur-2xl border border-white/10 rounded-3xl shadow-2xl shadow-black/40'
+  const card = 'bg-slate-900/70 backdrop-blur-2xl border border-white/10 rounded-2xl shadow-2xl shadow-black/40'
   const input = 'w-full bg-slate-950 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-cyan-500/60'
-  const primary = 'px-5 py-2.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-default'
+  const primary = 'px-5 py-2.5 rounded-full bg-accent hover:bg-accent-hover text-onaccent font-bold text-sm flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-default'
   const ghost = 'px-4 py-2.5 rounded-full bg-white/5 hover:bg-white/10 text-slate-200 text-sm flex items-center gap-2 cursor-pointer'
 
   const sourceReady = !!analysis && (sourceType === 'template' ? !!template : sourceType === 'github' || sourceType === 'vercel' ? !!gitUrl : upload?.status === 'ready')
@@ -667,7 +667,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
                   {s.status === 'running' && <Loader2 className="w-5 h-5 text-cyan-400 animate-spin" />}
                   {s.status === 'warning' && <span className="w-5 h-5 rounded-full bg-amber-500 flex items-center justify-center"><AlertTriangle className="w-3 h-3 text-onaccent" /></span>}
                   {s.status === 'failed' && <span className="w-5 h-5 rounded-full bg-rose-500 flex items-center justify-center"><X className="w-3 h-3 text-white" strokeWidth={3} /></span>}
-                  {s.status === 'skipped' && <span className="w-5 h-5 rounded-full border border-white/15 flex items-center justify-center text-slate-600 text-[10px]">—</span>}
+                  {s.status === 'skipped' && <span className="w-5 h-5 rounded-full border border-white/15 flex items-center justify-center text-slate-600 text-[11px]">—</span>}
                   {s.status === 'pending' && <span className="w-5 h-5 rounded-full border border-white/15" />}
                 </span>
                 <span className={`text-sm flex-1 ${s.status === 'pending' || s.status === 'skipped' ? 'text-slate-500' : 'text-slate-200'}`}>{s.label}</span>
@@ -702,14 +702,14 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
   return (
     <div className="max-w-4xl mx-auto space-y-6 font-sans">
       {/* Header + steps */}
-      <div className={`${card} p-6`}>
+      <div className={`${card} p-4 sm:p-6`}>
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-600 text-onaccent"><Rocket className="w-5 h-5" /></div>
+          <div className="p-2.5 rounded-2xl bg-accent text-onaccent"><Rocket className="w-5 h-5" /></div>
           <div className="flex-1">
             <h1 className="text-xl font-bold text-white">Deploy a new app</h1>
             <p className="text-xs text-slate-400">From GitHub or an uploaded project — with an optional database — to a live domain with HTTPS.</p>
           </div>
-          {onBackToHub && <button onClick={onBackToHub} className={ghost}><ArrowLeft className="w-4 h-4" /> Back</button>}
+          {onBackToHub && <button onClick={onBackToHub} className={`${ghost} !hidden sm:!inline-flex`}><ArrowLeft className="w-4 h-4" /> Back</button>}
         </div>
         <div className="mt-5 flex items-center gap-2">
           {STEPS.map(([id, label], i) => (
@@ -718,7 +718,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
                 onClick={() => i < stepIndex && setStep(id)}
                 className={`flex items-center gap-2 text-xs font-semibold ${i <= stepIndex ? 'text-white' : 'text-slate-500'} ${i < stepIndex ? 'cursor-pointer' : 'cursor-default'}`}
               >
-                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] ${i < stepIndex ? 'bg-emerald-500 text-onaccent' : i === stepIndex ? 'bg-cyan-500 text-slate-950' : 'bg-white/10'}`}>
+                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] ${i < stepIndex ? 'bg-emerald-500 text-onaccent' : i === stepIndex ? 'bg-accent text-onaccent' : 'bg-white/10'}`}>
                   {i < stepIndex ? <Check className="w-3.5 h-3.5" strokeWidth={3} /> : i + 1}
                 </span>
                 <span className="hidden sm:inline">{label}</span>
@@ -884,7 +884,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
               {dnsConn?.connected && dnsConn.zones?.length > 0 && (
                 <div className="flex rounded-full bg-white/5 p-0.5 text-xs">
                   {[['managed', `Subdomain of my ${dnsConn.label} domains`], ['custom', 'Other domain']].map(([id, l]) => (
-                    <button key={id} onClick={() => setDomainMode(id)} className={`px-3 py-1 rounded-full cursor-pointer ${domainMode === id ? 'bg-cyan-500 text-slate-950 font-semibold' : 'text-slate-300 hover:text-white'}`}>{l}</button>
+                    <button key={id} onClick={() => setDomainMode(id)} className={`px-3 py-1 rounded-full cursor-pointer ${domainMode === id ? 'bg-accent text-onaccent font-semibold' : 'text-slate-300 hover:text-white'}`}>{l}</button>
                   ))}
                 </div>
               )}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { PageHeader } from './shell/PanelShell'
 import { Layers, Play, Square, RefreshCw, Cpu, Activity, Clock, Terminal, AlertCircle, CheckCircle2, ChevronRight, HardDrive, Code, DownloadCloud, X, Check, Globe, Trash2, Zap, Copy, GitBranch, Webhook, Settings, Plus, FolderGit2 } from 'lucide-react'
 import DeploymentWizard from './DeploymentWizard'
 import { useAuth } from '../store/AuthContext'
@@ -301,28 +302,10 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
   return (
     <div className="space-y-6 font-sans">
       {/* Header Banner - Apple Glassmorphism + AWS Telemetry */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-slate-900/60 backdrop-blur-2xl border border-white/10 rounded-3xl p-4 sm:p-6 shadow-2xl shadow-slate-950/50">
-        <div className="flex items-center space-x-4">
-          <div className="p-3.5 rounded-2xl bg-purple-500/10 border border-purple-500/30 text-purple-400 ring-1 ring-purple-500/20 shadow-md">
-            <Layers className="w-6 h-6" />
-          </div>
-          <div>
-            <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight flex flex-wrap items-center gap-2.5">
-              Projects & PM2 Cloud Services Explorer
-              <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-purple-950/90 border border-purple-800 text-purple-300 font-mono font-bold">
-                PM2 Engine
-              </span>
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5 font-mono">
-              Active Host Node: <span className="text-cyan-300 font-bold">{activeServer ? activeServer.host : '187.127.165.128'}</span> ({processes.length} Active Cloud Services Tracked)
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+      <PageHeader flush title="Projects" description={`${processes.length} processes tracked on ${activeServer?.name || activeServer?.host || 'this server'}`} actions={<>
           <button
             onClick={() => setShowDeployWizard(true)}
-            className="px-4 py-2 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 hover:from-cyan-400 hover:to-indigo-500 text-onaccent font-extrabold border border-cyan-400/40 rounded-2xl transition cursor-pointer flex items-center gap-2 text-xs shadow-lg shadow-cyan-500/20"
+            className="px-4 py-2 bg-accent hover:bg-accent-hover text-onaccent font-semibold border border-cyan-400/40 rounded-2xl transition cursor-pointer flex items-center gap-2 text-xs shadow-lg"
             title="Open 1-Click Automated Deployment Wizard to deploy any GitHub project onto VPS"
           >
             <Zap className="w-3.5 h-3.5 text-yellow-300" />
@@ -339,7 +322,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
               deleteNginx: true,
               deleting: false
             })}
-            className="px-4 py-2 bg-rose-950/70 hover:bg-rose-900/90 text-rose-200 border border-rose-800/80 rounded-2xl transition cursor-pointer flex items-center gap-1.5 text-xs font-bold shadow-md shadow-rose-950/40"
+            className="px-4 py-2 bg-rose-950/70 hover:bg-rose-900/90 text-rose-200 border border-rose-800/80 rounded-2xl transition cursor-pointer flex items-center gap-1.5 text-xs font-bold shadow-md"
             title="Delete any project, PM2 process, or website directory from the live server"
           >
             <Trash2 className="w-3.5 h-3.5 text-rose-400" />
@@ -362,19 +345,18 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
             <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
-        </div>
-      </div>
+        </>} />
 
       {/* Services Table Card - AWS EC2 Style */}
-      <div className="bg-slate-900/60 backdrop-blur-2xl border border-white/10 rounded-3xl overflow-hidden shadow-2xl shadow-slate-950/50">
+      <div className="bg-slate-900/60 backdrop-blur-2xl border border-white/10 rounded-2xl overflow-hidden shadow-2xl shadow-slate-950/50">
         <div className="p-4 border-b border-white/10 bg-slate-950/90 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-extrabold text-white tracking-wider uppercase font-mono">Active PM2 Application Services</span>
+          <span className="font-semibold text-white tracking-wider uppercase">Active PM2 Application Services</span>
           <span className="text-slate-400 font-mono text-[11px] bg-slate-900 px-3 py-1 rounded-xl border border-white/5">Node v20.x Engine</span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-300">
-            <thead className="bg-slate-950/80 text-slate-400 font-mono border-b border-white/10 uppercase text-[10px] tracking-wider font-bold">
+            <thead className="bg-slate-950/80 text-slate-400 border-b border-white/10 uppercase text-[11px] tracking-wider font-bold">
               <tr>
                 <th className="py-3.5 px-5">ID</th>
                 <th className="py-3.5 px-5">Application Service & Path</th>
@@ -395,7 +377,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
                       <p className="text-xs font-bold text-slate-300">No active PM2 application services detected yet on host node.</p>
                       <button
                         onClick={() => setShowDeployWizard(true)}
-                        className="px-4 py-2 bg-gradient-to-r from-cyan-500 to-indigo-600 text-onaccent font-bold text-xs rounded-xl shadow-lg shadow-cyan-500/20 flex items-center space-x-1.5 cursor-pointer"
+                        className="px-4 py-2 bg-accent text-onaccent font-bold text-xs rounded-xl shadow-lg flex items-center space-x-1.5 cursor-pointer"
                       >
                         <Zap className="w-4 h-4 text-yellow-300" />
                         <span>Start 1-Click Deployment</span>
@@ -408,14 +390,14 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
                   <tr key={proc.pm_id} className="hover:bg-slate-800/40 transition-colors">
                     <td className="py-4 px-5 text-slate-400 font-bold">#{proc.pm_id}</td>
                     <td className="py-4 px-5">
-                      <div className="font-extrabold text-white text-xs">{proc.name}</div>
-                      <div className="text-[10px] text-slate-500 font-mono mt-0.5">{proc.cwd || `/var/www/${proc.name}`}</div>
+                      <div className="font-semibold text-white text-xs">{proc.name}</div>
+                      <div className="text-[11px] text-slate-500 font-mono mt-0.5">{proc.cwd || `/var/www/${proc.name}`}</div>
                     </td>
                     {isSuperAdmin && <td className="py-4 px-5">
                       {autoUpdateConfigs[proc.name]?.enabled ? (
                         <span
                           onClick={() => handleOpenAutoUpdateModal(proc.name, proc.cwd)}
-                          className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 inline-flex items-center gap-1.5 cursor-pointer hover:bg-cyan-900/80 transition"
+                          className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 inline-flex items-center gap-1.5 cursor-pointer hover:bg-cyan-900/80 transition"
                           title="Click to configure project-wise Antigravity Auto-Update settings"
                         >
                           <Zap className="w-3 h-3 text-cyan-400 animate-pulse" />
@@ -424,7 +406,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
                       ) : (
                         <span
                           onClick={() => handleOpenAutoUpdateModal(proc.name, proc.cwd)}
-                          className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-950/80 text-slate-400 border border-slate-800 inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-900 transition"
+                          className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-950/80 text-slate-400 border border-slate-800 inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-900 transition"
                           title="Click to enable project-wise Antigravity Auto-Update settings"
                         >
                           <Zap className="w-3 h-3 text-slate-500" />
@@ -433,12 +415,12 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
                       )}
                     </td>}
                     <td className="py-4 px-5">
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border inline-flex items-center gap-1.5 shadow-sm ${
+                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border inline-flex items-center gap-1.5 shadow-sm ${
                         proc.status === 'online'
                           ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800/80'
                           : 'bg-rose-950/80 text-rose-300 border-rose-800/80'
                       }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${proc.status === 'online' ? 'bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400' : 'bg-rose-400'}`}></span>
+                        <span className={`w-1.5 h-1.5 rounded-full ${proc.status === 'online' ? 'bg-emerald-400 animate-pulse shadow-sm' : 'bg-rose-400'}`}></span>
                         {proc.status.toUpperCase()}
                       </span>
                     </td>
@@ -449,7 +431,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
                       {/* Antigravity Auto-Update Settings Button */}
                       {isSuperAdmin && <button
                         onClick={() => handleOpenAutoUpdateModal(proc.name, proc.cwd)}
-                        className="px-3 py-1.5 bg-gradient-to-r from-amber-600/30 to-orange-600/30 hover:from-amber-600/50 hover:to-orange-600/50 text-amber-200 border border-amber-500/40 rounded-xl text-[11px] transition cursor-pointer font-bold inline-flex items-center gap-1.5 shadow-md shadow-amber-950/40"
+                        className="px-3 py-1.5 bg-gradient-to-r from-amber-600/30 to-orange-600/30 hover:from-amber-600/50 hover:to-orange-600/50 text-amber-200 border border-amber-500/40 rounded-xl text-[11px] transition cursor-pointer font-bold inline-flex items-center gap-1.5 shadow-md"
                         title="Configure Antigravity Auto-Update interval, repo branch, and GitHub Webhooks for this project"
                       >
                         <Zap className="w-3.5 h-3.5 text-amber-400" />
@@ -460,7 +442,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
                       <button
                         onClick={() => handlePullAndUpdate(proc.name, proc.cwd)}
                         disabled={updatingAppName === proc.name}
-                        className="px-3 py-1.5 bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-onaccent border border-purple-400/40 rounded-xl text-[11px] transition cursor-pointer font-bold inline-flex items-center gap-1.5 shadow-md shadow-purple-950/40 disabled:opacity-50"
+                        className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-onaccent border border-purple-400/40 rounded-xl text-[11px] transition cursor-pointer font-bold inline-flex items-center gap-1.5 shadow-md disabled:opacity-50"
                         title="Pull latest code changes from GitHub, rebuild assets, and reload live server service"
                       >
                         <DownloadCloud className={`w-3.5 h-3.5 text-purple-200 ${updatingAppName === proc.name ? 'animate-bounce' : ''}`} />
@@ -469,7 +451,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
 
                       <button
                         onClick={() => onOpenInStudio && onOpenInStudio(proc.name)}
-                        className="px-3 py-1.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-onaccent border border-cyan-400/30 rounded-xl text-[11px] transition cursor-pointer font-bold inline-flex items-center gap-1.5 shadow-md shadow-cyan-950/40"
+                        className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-onaccent border border-cyan-400/30 rounded-xl text-[11px] transition cursor-pointer font-bold inline-flex items-center gap-1.5 shadow-md"
                       >
                         <Code className="w-3.5 h-3.5" />
                         <span>Open in Studio</span>
@@ -513,11 +495,11 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
       </div>
 
       {/* Discovered Server Projects & Applications Section */}
-      <div className="bg-slate-900/60 backdrop-blur-2xl border border-white/10 rounded-3xl overflow-hidden shadow-2xl shadow-slate-950/50">
+      <div className="bg-slate-900/60 backdrop-blur-2xl border border-white/10 rounded-2xl overflow-hidden shadow-2xl shadow-slate-950/50">
         <div className="p-4 border-b border-white/10 bg-slate-950/90 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center space-x-2">
             <FolderGit2 className="w-4 h-4 text-cyan-400" />
-            <span className="font-extrabold text-white tracking-wider uppercase font-mono">Discovered Server Applications & Web Projects ({projects.length})</span>
+            <span className="font-semibold text-white tracking-wider uppercase">Discovered Server Applications & Web Projects ({projects.length})</span>
           </div>
           <span className="text-slate-400 font-mono text-[11px]">Server Node Sync</span>
         </div>
@@ -527,22 +509,22 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
             <div key={proj.id} className="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between space-y-3 hover:border-slate-700 transition">
               <div className="flex items-start justify-between">
                 <div>
-                  <h4 className="font-extrabold text-sm text-white flex items-center gap-2">
+                  <h4 className="font-semibold text-sm text-white flex items-center gap-2">
                     <span>{proj.name}</span>
-                    <span className="text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-800 px-2 py-0.5 rounded-full font-mono">
+                    <span className="text-[11px] bg-cyan-950 text-cyan-300 border border-cyan-800 px-2 py-0.5 rounded-full font-mono">
                       {proj.type || 'Web Application'}
                     </span>
                   </h4>
-                  <p className="text-[11px] text-slate-500 font-mono mt-1">{proj.path}</p>
+                  <p className="text-[11px] text-slate-500 mt-1">{proj.path}</p>
                 </div>
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border font-mono ${
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border font-mono ${
                   proj.status === 'active' ? 'bg-emerald-950 text-emerald-300 border-emerald-800' : 'bg-slate-900 text-slate-400 border-slate-800'
                 }`}>
                   {proj.status ? proj.status.toUpperCase() : 'IDLE'}
                 </span>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-900 text-xs font-mono">
+              <div className="flex items-center justify-between pt-2 border-t border-slate-900 text-xs">
                 <span className="text-slate-400 flex items-center gap-1 text-[11px]">
                   <GitBranch className="w-3.5 h-3.5 text-purple-400" />
                   <span>{proj.branch || 'main'}</span>
@@ -550,14 +532,14 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
                 <div className="flex items-center space-x-2">
                   <button
                     onClick={() => handlePullAndUpdate(proj.name || proj.repoName, proj.path)}
-                    className="px-2.5 py-1 bg-purple-950/80 hover:bg-purple-900 text-purple-300 border border-purple-800 rounded-xl text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 bg-purple-950/80 hover:bg-purple-900 text-purple-300 border border-purple-800 rounded-xl text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <DownloadCloud className="w-3 h-3 text-purple-400" />
                     <span>Pull Live</span>
                   </button>
                   <button
                     onClick={() => onOpenProjectStudio ? onOpenProjectStudio(proj) : (onOpenInStudio && onOpenInStudio(proj.name))}
-                    className="px-3 py-1.5 bg-gradient-to-r from-cyan-500 via-indigo-500 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-slate-950 rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer shadow-md"
+                    className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-onaccent rounded-xl text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-md"
                   >
                     <Code className="w-3.5 h-3.5 text-slate-950 font-bold" />
                     <span>Open Project Studio</span>
@@ -572,15 +554,15 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
       {/* Live Server Update Terminal Modal */}
       {updateLogModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-2xl w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center space-x-3">
                 <div className="p-2 rounded-xl bg-purple-500/10 text-purple-400 border border-purple-500/20">
                   <DownloadCloud className="h-5 w-5 animate-pulse" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-white text-sm">{updateLogModal.title}</h3>
-                  <p className="text-[11px] text-slate-400 font-mono">Live SSH execution terminal for project update</p>
+                  <h3 className="font-semibold text-white text-sm">{updateLogModal.title}</h3>
+                  <p className="text-[11px] text-slate-400">Live SSH execution terminal for project update</p>
                 </div>
               </div>
               <button
@@ -597,7 +579,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
             </div>
 
             <div className="flex items-center justify-between pt-2">
-              <div className="flex items-center space-x-2 text-xs font-mono">
+              <div className="flex items-center space-x-2 text-xs">
                 <span className="text-slate-400">Status:</span>
                 <span className={`font-bold ${
                   updateLogModal.status === 'running' ? 'text-amber-400 animate-pulse' :
@@ -622,15 +604,15 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
       {/* Delete Project & Duplicate Website Modal */}
       {deleteModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-rose-500/30 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
+          <div className="bg-slate-900 border border-rose-500/30 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center space-x-3">
                 <div className="p-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20">
                   <Trash2 className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-white text-sm">Delete Project / Duplicate Website</h3>
-                  <p className="text-[11px] text-slate-400 font-mono">Remove service & files from live server</p>
+                  <h3 className="font-semibold text-white text-sm">Delete Project / Duplicate Website</h3>
+                  <p className="text-[11px] text-slate-400">Remove service & files from live server</p>
                 </div>
               </div>
               <button
@@ -643,7 +625,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
 
             <div className="space-y-3 bg-slate-950/80 p-4 rounded-2xl border border-white/5 text-xs">
               <div className="space-y-1">
-                <label className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-widest">PM2 Process Name to Delete</label>
+                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">PM2 Process Name to Delete</label>
                 <input
                   type="text"
                   value={deleteModal.appName || ''}
@@ -654,7 +636,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
               </div>
 
               <div className="space-y-1">
-                <label className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-widest">Remote Server Directory Path</label>
+                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">Remote Server Directory Path</label>
                 <input
                   type="text"
                   value={deleteModal.projectPath || ''}
@@ -708,7 +690,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
               <button
                 onClick={handleConfirmDeleteProject}
                 disabled={deleteModal.deleting}
-                className="px-5 py-2 bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-onaccent font-bold rounded-xl text-xs flex items-center gap-1.5 transition shadow-lg shadow-rose-950/40 disabled:opacity-50"
+                className="px-5 py-2 bg-rose-600 hover:bg-rose-500 text-onaccent font-bold rounded-xl text-xs flex items-center gap-1.5 transition shadow-lg disabled:opacity-50"
               >
                 {deleteModal.deleting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                 <span>{deleteModal.deleting ? 'Deleting...' : 'Confirm Permanent Deletion'}</span>
@@ -721,7 +703,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
       {/* Antigravity Auto-Update Project Settings Modal */}
       {autoUpdateModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-cyan-500/40 rounded-3xl max-w-xl w-full p-6 space-y-5 shadow-2xl shadow-cyan-950/50 animate-in zoom-in-95 duration-200">
+          <div className="bg-slate-900 border border-cyan-500/40 rounded-2xl max-w-xl w-full p-6 space-y-5 shadow-2xl animate-in zoom-in-95 duration-200">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center space-x-3">
@@ -729,13 +711,13 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
                   <Zap className="h-6 w-6 animate-pulse" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-white text-base flex items-center gap-2">
+                  <h3 className="font-semibold text-white text-base flex items-center gap-2">
                     Antigravity Auto-Update Settings
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-300 border border-cyan-800 font-mono">
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-300 border border-cyan-800 font-mono">
                       {autoUpdateModal.appName}
                     </span>
                   </h3>
-                  <p className="text-xs text-slate-400 font-mono mt-0.5">
+                  <p className="text-xs text-slate-400 mt-0.5">
                     Automatically pull latest changes from GitHub and deploy on live server
                   </p>
                 </div>
@@ -754,12 +736,12 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
                 <div className="text-xs font-bold text-white flex items-center gap-2">
                   <span>Enable Antigravity Auto-Update for this Project</span>
                   {autoUpdateModal.enabled ? (
-                    <span className="text-[9px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.2 rounded-full font-bold">ACTIVE</span>
+                    <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.2 rounded-full font-bold">ACTIVE</span>
                   ) : (
-                    <span className="text-[9px] bg-slate-800 text-slate-400 px-2 py-0.2 rounded-full font-bold">DISABLED</span>
+                    <span className="text-[10px] bg-slate-800 text-slate-400 px-2 py-0.2 rounded-full font-bold">DISABLED</span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+                <p className="text-[11px] text-slate-400 mt-0.5">
                   When enabled, live server syncs automatically on GitHub push or periodic interval
                 </p>
               </div>
@@ -778,11 +760,11 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
             {/* GitHub Webhook URL Card */}
             <div className="space-y-2 bg-slate-950/80 p-4 rounded-2xl border border-white/10">
               <div className="flex items-center justify-between text-xs">
-                <label className="font-bold text-white font-mono flex items-center gap-1.5">
+                <label className="font-bold text-white flex items-center gap-1.5">
                   <Webhook className="w-3.5 h-3.5 text-cyan-400" />
                   <span>Project GitHub Webhook URL</span>
                 </label>
-                <span className="text-[10px] text-slate-400 font-mono">1-Click Auto-Deploy on Push</span>
+                <span className="text-[11px] text-slate-400 font-mono">1-Click Auto-Deploy on Push</span>
               </div>
               <p className="text-[11px] text-slate-400">
                 Paste this Webhook URL into your GitHub repository settings (<code className="text-cyan-300">Settings -&gt; Webhooks -&gt; Add webhook</code>):
@@ -798,7 +780,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
                     setCopiedWebhook(true)
                     setTimeout(() => setCopiedWebhook(false), 2000)
                   }}
-                  className="px-3 py-1 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 rounded-lg text-xs font-mono flex items-center space-x-1 transition cursor-pointer shrink-0"
+                  className="px-3 py-1 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 rounded-lg text-xs flex items-center space-x-1 transition cursor-pointer shrink-0"
                 >
                   {copiedWebhook ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-cyan-300" />}
                   <span>{copiedWebhook ? 'Copied!' : 'Copy URL'}</span>
@@ -815,7 +797,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
             {/* Frequency & Git Options */}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">Sync Frequency</label>
+                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Sync Frequency</label>
                 <select
                   value={autoUpdateModal.autoSyncInterval ?? 5}
                   onChange={(e) => setAutoUpdateModal({ ...autoUpdateModal, autoSyncInterval: Number(e.target.value) })}
@@ -829,7 +811,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">Target Branch</label>
+                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Target Branch</label>
                 <input
                   type="text"
                   value={autoUpdateModal.branch || ''}
@@ -841,7 +823,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">Git Repository URL</label>
+              <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Git Repository URL</label>
               <input
                 type="text"
                 value={autoUpdateModal.gitRepoUrl || ''}
@@ -853,7 +835,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
 
             {/* Last Sync Telemetry */}
             {autoUpdateModal.lastAutoUpdate && (
-              <div className="bg-slate-950 p-3 rounded-2xl border border-white/10 space-y-1 font-mono text-xs">
+              <div className="bg-slate-950 p-3 rounded-2xl border border-white/10 space-y-1 text-xs">
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
                   <span>Last Antigravity Sync:</span>
                   <span className="text-cyan-300 font-bold">{new Date(autoUpdateModal.lastAutoUpdate).toLocaleString()}</span>
@@ -872,7 +854,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
               <button
                 onClick={handleTriggerAutoSyncNow}
                 disabled={triggeringAutoSync}
-                className="px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-onaccent rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-md disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-onaccent rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-md disabled:opacity-50 cursor-pointer"
               >
                 <Zap className={`w-3.5 h-3.5 ${triggeringAutoSync ? 'animate-spin' : ''}`} />
                 <span>{triggeringAutoSync ? 'Syncing Now...' : 'Trigger Sync Now'}</span>
@@ -888,7 +870,7 @@ export default function ProjectExplorer({ onOpenInStudio, onOpenProjectStudio })
                 <button
                   onClick={handleSaveAutoUpdateConfig}
                   disabled={savingAutoUpdate}
-                  className="px-5 py-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-extrabold rounded-xl text-xs flex items-center gap-1.5 transition shadow-lg shadow-cyan-950/40 disabled:opacity-50 cursor-pointer"
+                  className="px-5 py-2 bg-accent hover:bg-accent-hover text-onaccent font-semibold rounded-xl text-xs flex items-center gap-1.5 transition shadow-lg disabled:opacity-50 cursor-pointer"
                 >
                   {savingAutoUpdate ? <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-950" /> : <Check className="w-3.5 h-3.5" />}
                   <span>{savingAutoUpdate ? 'Saving...' : 'Save Settings'}</span>

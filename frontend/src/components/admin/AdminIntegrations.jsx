@@ -224,7 +224,7 @@ function NotificationsCard({ config, events, apiBaseUrl, onSaved }) {
       <p className="text-xs text-slate-400">Choose which messages go out on each channel. A channel only sends when it is enabled above; SMS and WhatsApp need a phone number on the user's profile.</p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[480px] text-left text-xs text-slate-300">
-          <thead className="text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-800">
+          <thead className="text-slate-500 uppercase text-[11px] tracking-wider border-b border-slate-800">
             <tr><th className="px-3 py-2.5">Event</th><th className="px-3 py-2.5 text-center">Email</th><th className="px-3 py-2.5 text-center">SMS</th><th className="px-3 py-2.5 text-center">WhatsApp</th></tr>
           </thead>
           <tbody className="divide-y divide-slate-800/70">
@@ -302,7 +302,7 @@ export default function AdminIntegrations({ apiBaseUrl }) {
         {payments.length === 0 ? <EmptyState>No payments yet.</EmptyState> : (
           <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
             <table className="w-full min-w-[720px] text-left text-xs text-slate-300">
-              <thead className="text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-800">
+              <thead className="text-slate-500 uppercase text-[11px] tracking-wider border-b border-slate-800">
                 <tr>
                   <th className="px-3 py-2.5">Created</th>
                   <th className="px-3 py-2.5">Organization</th>

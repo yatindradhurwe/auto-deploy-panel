@@ -252,7 +252,7 @@ export default function AdminOrganizations({ apiBaseUrl }) {
       {loading && !data ? <Loading /> : orgs.length === 0 ? <EmptyState>No organizations match these filters.</EmptyState> : (
         <div className="overflow-x-auto -mx-4 sm:mx-0">
           <table className="w-full min-w-[760px] text-left text-xs text-slate-300">
-            <thead className="text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-800">
+            <thead className="text-slate-500 uppercase text-[11px] tracking-wider border-b border-slate-800">
               <tr>
                 <th className="px-3 py-2.5">Organization</th>
                 <th className="px-3 py-2.5">Owner</th>

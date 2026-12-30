@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { PageHeader } from './shell/PanelShell'
 import { Users, UserPlus, Shield, Trash2, Mail, Check, Zap, AlertCircle } from 'lucide-react'
 import { useAuth } from '../store/AuthContext'
 import MemberAccessModal from './MemberAccessModal'
@@ -104,26 +105,17 @@ export default function TeamManager({ apiBaseUrl = '' }) {
   }
 
   return (
-    <div className="sm:p-6 max-w-6xl mx-auto space-y-6">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/60 border border-slate-800 rounded-3xl p-6 backdrop-blur-xl">
-        <div>
-          <div className="flex items-center space-x-2 text-cyan-400 text-xs font-semibold uppercase tracking-wider mb-1">
-            <Users className="w-4 h-4" />
-            <span>Role-Based Access Control (RBAC)</span>
-          </div>
-          <h1 className="text-2xl font-bold text-white">Team & Member Management</h1>
-          <p className="text-xs text-slate-400 mt-1">Manage team access, permissions, and roles within your Organization</p>
-        </div>
-
-        {canManage && <button
+      <PageHeader flush title="Team" description="Who can use this organization, and which servers and projects they can see." actions={<>
+          {canManage && <button
           onClick={() => setShowInviteModal(true)}
-          className="px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-onaccent font-bold text-xs rounded-xl shadow-lg shadow-cyan-500/20 flex items-center space-x-2 transition"
+          className="px-4 py-2.5 bg-accent hover:bg-accent-hover text-onaccent font-bold text-xs rounded-xl shadow-lg flex items-center space-x-2 transition"
         >
           <UserPlus className="w-4 h-4" />
           <span>Invite Member</span>
         </button>}
-      </div>
+        </>} />
 
       {successMsg && (
         <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
@@ -144,7 +136,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
       )}
 
       {/* Members Table */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-3xl overflow-x-auto shadow-2xl backdrop-blur-xl">
+      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-x-auto shadow-2xl backdrop-blur-xl">
         <table className="w-full min-w-[760px] text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-800 bg-slate-950/60 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
@@ -173,7 +165,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
               members.map((m) => (
                 <tr key={m.id} className="hover:bg-slate-800/40 transition">
                   <td className="py-4 px-6 font-semibold flex items-center space-x-3">
-                    <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-cyan-500 to-indigo-600 flex items-center justify-center font-bold text-onaccent text-xs shadow">
+                    <div className="w-8 h-8 rounded-full bg-accent flex items-center justify-center font-bold text-onaccent text-xs shadow">
                       {m.fullName?.charAt(0) || 'U'}
                     </div>
                     <span>{m.fullName}</span>
@@ -315,7 +307,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-onaccent font-bold rounded-xl shadow-lg shadow-cyan-500/20"
+                  className="flex-1 py-2.5 bg-accent hover:bg-accent-hover text-onaccent font-bold rounded-xl shadow-lg"
                 >
                   Send Invitation
                 </button>

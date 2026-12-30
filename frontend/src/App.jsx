@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { Eye, Megaphone, Wrench } from 'lucide-react'
 import { stopImpersonation } from './components/admin/adminApi'
 import SaaSAuthPages from './components/SaaSAuthPages'
@@ -7,6 +7,23 @@ import CustomerDashboardLayout from './components/CustomerDashboardLayout'
 import SuperAdminDashboardLayout from './components/SuperAdminDashboardLayout'
 import { useAuth } from './store/AuthContext'
 import { WorkspaceProvider } from './store'
+
+/** Sticky "Viewing as" bar. Publishes its height so the panel header can stick below it. */
+function ImpersonationBanner({ email }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const root = document.documentElement
+    const observer = new ResizeObserver(() => root.style.setProperty('--shell-top', `${ref.current?.offsetHeight || 0}px`))
+    observer.observe(ref.current)
+    return () => { observer.disconnect(); root.style.removeProperty('--shell-top') }
+  }, [])
+  return (
+    <div ref={ref} className="sticky top-0 z-[55] bg-amber-400 text-[#1a1200] px-4 py-2 text-xs font-semibold flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+      <span className="flex items-center gap-1.5"><Eye className="w-4 h-4 shrink-0" />Viewing as {email}. Actions you take affect this customer's account.</span>
+      <button onClick={stopImpersonation} className="px-3 py-1 rounded-lg bg-[#1a1200] text-onaccent cursor-pointer">Return to admin</button>
+    </div>
+  )
+}
 
 /**
  * Routes between the two portals. Session state lives in the auth store (store/AuthContext).
@@ -22,7 +39,7 @@ export default function App() {
       <div className="min-h-screen bg-slate-950 app-canvas flex flex-col items-center justify-center text-slate-100 font-sans">
         <div className="flex flex-col items-center gap-3">
           <div className="w-9 h-9 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-xs text-slate-400 font-mono tracking-wide">Verifying Session & Tenant Context...</p>
+          <p className="text-xs text-slate-400 tracking-wide">Verifying Session & Tenant Context...</p>
         </div>
       </div>
     )
@@ -57,14 +74,7 @@ export default function App() {
 
   const banners = (
     <>
-      {currentUser?.impersonatedBy && (
-        <div className="sticky top-0 z-[60] bg-amber-500 text-slate-950 px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          <span className="flex items-center gap-1.5"><Eye className="w-4 h-4" />Viewing as {currentUser.email}. Actions you take affect this customer's account.</span>
-          <button onClick={stopImpersonation} className="px-3 py-1 rounded-lg bg-slate-950 text-amber-300 hover:bg-slate-800 cursor-pointer">
-            Return to admin
-          </button>
-        </div>
-      )}
+      {currentUser?.impersonatedBy && <ImpersonationBanner email={currentUser.email} />}
       {platformStatus?.announcement && (
         <div className="bg-cyan-500/10 border-b border-cyan-500/30 text-cyan-100 px-4 py-2 text-xs flex items-center justify-center gap-2 text-center">
           <Megaphone className="w-4 h-4 shrink-0 text-cyan-300" />

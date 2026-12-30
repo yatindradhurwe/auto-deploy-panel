@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { PageHeader } from './shell/PanelShell'
 import { ShieldCheck, Clock, User, Activity, RefreshCw, Search } from 'lucide-react'
 import { useAuth } from '../store/AuthContext'
 
@@ -37,19 +38,9 @@ export default function AuditLogViewer({ apiBaseUrl = '' }) {
   )
 
   return (
-    <div className="sm:p-6 max-w-6xl mx-auto space-y-6">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-900/60 border border-slate-800 rounded-3xl p-4 sm:p-6 backdrop-blur-xl">
-        <div>
-          <div className="flex items-center space-x-2 text-cyan-400 text-xs font-semibold uppercase tracking-wider mb-1">
-            <ShieldCheck className="w-4 h-4" />
-            <span>Compliance & Security Audit</span>
-          </div>
-          <h1 className="text-2xl font-bold text-white">Organization Audit Trail</h1>
-          <p className="text-xs text-slate-400 mt-1">Real-time immutable history of all security events and deployment actions</p>
-        </div>
-
-        <div className="flex items-center space-x-3 w-full md:w-auto">
+      <PageHeader flush title="Audit logs" description="Sign-ins, deployments and changes in your organization." actions={<>
           <div className="relative flex-1 md:flex-none">
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
             <input
@@ -67,11 +58,10 @@ export default function AuditLogViewer({ apiBaseUrl = '' }) {
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
-        </div>
-      </div>
+        </>} />
 
       {/* Logs Table */}
-      <div className="bg-slate-900/80 border border-slate-800 rounded-3xl overflow-x-auto shadow-2xl backdrop-blur-xl">
+      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl overflow-x-auto shadow-2xl backdrop-blur-xl">
         <table className="w-full min-w-[640px] text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-800 bg-slate-950/60 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
@@ -102,7 +92,7 @@ export default function AuditLogViewer({ apiBaseUrl = '' }) {
                     {new Date(log.timestamp).toLocaleString()}
                   </td>
                   <td className="py-3.5 px-6">
-                    <span className="px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 font-bold text-[10px]">
+                    <span className="px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 font-bold text-[11px]">
                       {log.action}
                     </span>
                   </td>

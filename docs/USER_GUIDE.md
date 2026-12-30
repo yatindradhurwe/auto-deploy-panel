@@ -114,7 +114,7 @@ Available from the dashboard and inside each project's studio. The panel finds d
 - **Query console** — run SQL, MongoDB shell expressions or Redis commands directly. Write queries change live data.
 
 ## Domain email
-**Domain Email Inbox** in the sidebar. Requires the mail server to be set up once on the panel host — see [Operations → Mail server](OPERATIONS.md#mail-server).
+**Email** in the top menu (on phones, in the bottom bar). Requires the mail server to be set up once on the panel host — see [Operations → Mail server](OPERATIONS.md#mail-server).
 
 Owners and admins see only their own organization's mailboxes. Only super admins see everyone's.
 

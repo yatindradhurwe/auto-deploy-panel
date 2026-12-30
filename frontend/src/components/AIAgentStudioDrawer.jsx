@@ -32,9 +32,9 @@ export default function AIAgentStudioDrawer({ isOpen, onClose, projectPath, sele
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
       <aside className="relative w-full max-w-xl h-full bg-slate-950 border-l border-white/10 flex flex-col shadow-2xl">
-        <div className="p-3.5 border-b border-slate-800 bg-slate-950 flex items-center gap-2 font-mono text-xs">
-          <div className="p-1.5 rounded-lg bg-gradient-to-tr from-cyan-500 to-purple-600 text-slate-950"><Bot className="w-4 h-4" /></div>
-          <span className="font-extrabold text-white">AI Assistant</span>
+        <div className="p-3.5 border-b border-slate-800 bg-slate-950 flex items-center gap-2 text-xs">
+          <div className="p-1.5 rounded-lg bg-accent text-onaccent"><Bot className="w-4 h-4" /></div>
+          <span className="font-semibold text-white">AI Assistant</span>
           <select
             value={currentPath}
             onChange={(e) => setCurrentPath(e.target.value)}
@@ -53,7 +53,7 @@ export default function AIAgentStudioDrawer({ isOpen, onClose, projectPath, sele
             onFilesChanged={onCodeModified}
           />
         ) : (
-          <div className="flex-1 flex items-center justify-center text-xs text-slate-500 font-mono">Select a project.</div>
+          <div className="flex-1 flex items-center justify-center text-xs text-slate-500">Select a project.</div>
         )}
       </aside>
     </div>

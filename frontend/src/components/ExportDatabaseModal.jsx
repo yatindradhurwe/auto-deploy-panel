@@ -89,7 +89,7 @@ export default function ExportDatabaseModal({ project = null, database = null, o
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div role="dialog" aria-modal="true" aria-label="Export database" className="bg-slate-900 border border-white/10 rounded-3xl max-w-lg w-full p-6 space-y-5 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Export database" className="bg-slate-900 border border-white/10 rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
           <div className="min-w-0">
             <h3 className="text-base font-bold text-white flex items-center gap-2">

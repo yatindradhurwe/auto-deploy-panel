@@ -270,7 +270,7 @@ function GitHubConnect({ api, locked, gitUrl, onPick, onBranches }) {
               return (
                 <button key={r.id} disabled={locked} onClick={() => pick(r)} className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50 ${active ? 'bg-cyan-500/15 border border-cyan-500/30 text-cyan-200' : 'hover:bg-white/5 text-slate-300'}`}>
                   <span className="font-mono truncate">{r.full_name}</span>
-                  <span className="flex items-center gap-2 shrink-0 text-[10px] text-slate-500">
+                  <span className="flex items-center gap-2 shrink-0 text-[11px] text-slate-500">
                     {r.private && <Lock className="w-3 h-3" />}{r.language}{active && <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400" />}
                   </span>
                 </button>
@@ -395,7 +395,7 @@ export default function ProjectSettingsModal({ isOpen, project, onClose }) {
               className={inputCls}
             />
             {secret && (
-              <button type="button" onClick={() => setRevealed((r) => ({ ...r, [key]: !r[key] }))} className="absolute right-2 top-2 text-[10px] text-slate-400 hover:text-white font-mono cursor-pointer">
+              <button type="button" onClick={() => setRevealed((r) => ({ ...r, [key]: !r[key] }))} className="absolute right-2 top-2 text-[11px] text-slate-400 hover:text-white cursor-pointer">
                 {revealed[key] ? 'hide' : 'show'}
               </button>
             )}
@@ -412,11 +412,11 @@ export default function ProjectSettingsModal({ isOpen, project, onClose }) {
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-2xl flex flex-col font-sans text-slate-100 overflow-hidden animate-in fade-in duration-200">
       <header className="h-14 bg-slate-900/90 border-b border-white/10 px-4 sm:px-6 flex items-center justify-between shrink-0 z-20 shadow-md">
-        <button onClick={onClose} className="flex items-center space-x-2 text-slate-400 hover:text-white font-mono text-xs font-bold transition cursor-pointer">
+        <button onClick={onClose} className="flex items-center space-x-2 text-slate-400 hover:text-white text-xs font-bold transition cursor-pointer">
           <ArrowLeft className="w-4 h-4 text-cyan-400" />
           <span className="hidden sm:inline">Back to project</span>
         </button>
-        <div className="font-extrabold text-white text-sm tracking-tight truncate px-2">Settings · {project?.name}</div>
+        <div className="font-semibold text-white text-sm tracking-tight truncate px-2">Settings · {project?.name}</div>
         <button onClick={onClose} className="p-1.5 text-slate-400 hover:text-white rounded-lg transition cursor-pointer"><X className="w-5 h-5" /></button>
       </header>
 
@@ -429,7 +429,7 @@ export default function ProjectSettingsModal({ isOpen, project, onClose }) {
           <nav className="space-y-6">
             {filteredNav.map((group) => (
               <div key={group.category} className="space-y-1.5">
-                <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest px-3 block">{group.category}</span>
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest px-3 block">{group.category}</span>
                 {group.items.map((item) => {
                   const Icon = item.icon
                   const isActive = activeTab === item.id
@@ -462,7 +462,7 @@ export default function ProjectSettingsModal({ isOpen, project, onClose }) {
           ) : (
             <div className="max-w-3xl mx-auto space-y-6">
               <div>
-                <h3 className="text-xl font-extrabold text-white">{activeItem?.label}</h3>
+                <h3 className="text-xl font-semibold text-white">{activeItem?.label}</h3>
                 {activeItem?.desc && <p className="text-xs text-slate-400 mt-1">{activeItem.desc}</p>}
               </div>
 
@@ -484,7 +484,7 @@ export default function ProjectSettingsModal({ isOpen, project, onClose }) {
                     ['Status', procs.length ? procs.map((p) => `${p.name}: ${p.status}`).join(', ') : 'No PM2 process (static site)']
                   ].map(([k, v]) => (
                     <div key={k} className="bg-slate-900/60 border border-white/10 rounded-2xl p-4">
-                      <div className="text-slate-500 font-mono text-[10px] uppercase tracking-wider">{k}</div>
+                      <div className="text-slate-500 text-[11px] uppercase tracking-wider">{k}</div>
                       <div className="text-slate-200 font-semibold mt-1 break-all">{v}</div>
                     </div>
                   ))}
@@ -557,7 +557,7 @@ export default function ProjectSettingsModal({ isOpen, project, onClose }) {
                         setBusy(false)
                       }
                     }}
-                    className="px-4 py-2 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 text-onaccent font-extrabold rounded-xl flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    className="px-4 py-2 bg-accent text-onaccent font-semibold rounded-xl flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
                     {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}Set up app email
                   </button>
@@ -665,7 +665,7 @@ export default function ProjectSettingsModal({ isOpen, project, onClose }) {
                       <div className="font-bold text-sm flex items-center gap-2"><GitBranch className="w-4 h-4 text-cyan-400" />Connected now</div>
                       <div className="text-slate-300 break-all">
                         {data.git.remoteUrl
-                          ? <a href={data.git.remoteUrl.replace(/\.git$/, '')} target="_blank" rel="noreferrer" className="text-cyan-300 hover:underline font-mono">{data.git.remoteUrl}</a>
+                          ? <a href={data.git.remoteUrl.replace(/\.git$/, '')} target="_blank" rel="noreferrer" className="text-cyan-300 hover:underline">{data.git.remoteUrl}</a>
                           : <span className="text-slate-500">No remote set</span>}
                         <span className="text-slate-500"> · branch </span><span className="font-mono text-white">{data.git.branch}</span>
                       </div>
@@ -710,7 +710,7 @@ export default function ProjectSettingsModal({ isOpen, project, onClose }) {
                   {form.domains.map((d, i) => (
                     <div key={i} className="flex gap-2">
                       <input disabled={locked || i === 0} value={d} onChange={(e) => set('domains', form.domains.map((x, j) => (j === i ? e.target.value.trim().toLowerCase() : x)))} placeholder="www.example.com" className={inputCls} />
-                      {i === 0 ? <span className="px-3 py-2 text-[10px] font-mono text-cyan-300 border border-cyan-500/30 rounded-xl">primary</span> : (
+                      {i === 0 ? <span className="px-3 py-2 text-[11px] font-mono text-cyan-300 border border-cyan-500/30 rounded-xl">primary</span> : (
                         <button disabled={locked} onClick={() => set('domains', form.domains.filter((_, j) => j !== i))} className="p-2 text-rose-400 hover:bg-rose-500/10 rounded-xl cursor-pointer"><Trash2 className="w-4 h-4" /></button>
                       )}
                     </div>
@@ -735,7 +735,7 @@ export default function ProjectSettingsModal({ isOpen, project, onClose }) {
                     </label>
                   )}
                   <button onClick={load} disabled={busy} className="px-3 py-2 text-xs text-slate-300 bg-slate-800 rounded-xl flex items-center gap-1.5 cursor-pointer"><RefreshCw className="w-3.5 h-3.5" />Reload</button>
-                  <button onClick={saveCurrent} disabled={busy || locked} className="px-4 py-2 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 text-onaccent font-extrabold rounded-xl text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
+                  <button onClick={saveCurrent} disabled={busy || locked} className="px-4 py-2 bg-accent text-onaccent font-semibold rounded-xl text-xs flex items-center gap-1.5 disabled:opacity-50 cursor-pointer">
                     {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}Save {activeItem?.label}
                   </button>
                 </div>

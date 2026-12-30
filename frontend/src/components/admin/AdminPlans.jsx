@@ -95,7 +95,7 @@ export default function AdminPlans({ apiBaseUrl }) {
                 {!p.isPublic && <Badge tone="amber"><EyeOff className="w-3 h-3 mr-1" />Hidden</Badge>}
               </div>
               <div>
-                <span className="text-3xl font-black text-white tabular-nums">{formatMoney(p.priceMonthly, data?.currency)}</span>
+                <span className="text-3xl font-bold text-white tabular-nums">{formatMoney(p.priceMonthly, data?.currency)}</span>
                 <span className="text-xs text-slate-500"> / month</span>
               </div>
               <ul className="space-y-1.5 text-xs">

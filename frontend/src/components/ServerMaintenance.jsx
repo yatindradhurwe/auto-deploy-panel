@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { PageHeader } from './shell/PanelShell'
 import {
   Cpu, MemoryStick, HardDrive, Activity, RefreshCw, Trash2, Wrench, Power, PackageCheck, DownloadCloud,
   RotateCw, AlertTriangle, CheckCircle2, XCircle, Loader2, Server, Pause, Play, Eraser
@@ -51,7 +52,7 @@ function StatCard({ icon: Icon, label, pct, main, sub }) {
         <span className="flex items-center gap-1.5"><Icon className="w-4 h-4" /> {label}</span>
         <span className={`font-mono ${toneText(pct)}`}>{pct.toFixed(1)}%</span>
       </div>
-      <div className="text-2xl font-black text-white font-mono">{main}</div>
+      <div className="text-2xl font-bold text-white">{main}</div>
       <Bar pct={pct} />
       <div className="text-[11px] text-slate-400 font-mono">{sub}</div>
     </div>
@@ -165,23 +166,10 @@ export default function ServerMaintenance() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/80 border border-slate-800 rounded-2xl p-5">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400"><Wrench className="w-5 h-5" /></div>
-          <div>
-            <h2 className="text-lg font-bold text-white">Server Health & Maintenance</h2>
-            <p className="text-xs text-slate-400 font-mono">
-              <Server className="w-3 h-3 inline mr-1" />
-              {activeServer?.name || 'Server'}
-              {health && ` · ${health.system.os} · up ${formatUptime(health.system.uptimeSeconds)}`}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader flush title="Server health" description={`${activeServer?.name || 'Server'}${health ? ` · ${health.system.os} · up ${formatUptime(health.system.uptimeSeconds)}` : ''}`} actions={<>
           <ActionButton icon={live ? Pause : Play} label={live ? 'Live' : 'Paused'} onClick={() => setLive((v) => !v)} title={live ? `Refreshing every ${POLL_MS / 1000}s` : 'Resume live updates'} />
           <ActionButton icon={RefreshCw} label="Refresh" onClick={() => { loadHealth(); loadCaches() }} />
-        </div>
-      </div>
+        </>} />
 
       {error && (
         <div className="flex items-start gap-2 text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-xl p-3">
@@ -270,7 +258,7 @@ export default function ServerMaintenance() {
                   </tbody>
                 </table>
               </div>
-              <p className="text-[10px] text-slate-500 mt-2">Process CPU is the average since each process started.</p>
+              <p className="text-[11px] text-slate-500 mt-2">Process CPU is the average since each process started.</p>
             </div>
           </div>
         </>
@@ -291,7 +279,7 @@ export default function ServerMaintenance() {
             <div key={c.key} className="flex items-center justify-between gap-3 bg-slate-950 border border-slate-800 rounded-xl p-3">
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-slate-200">{c.label} <span className="font-mono text-cyan-300 ml-1">{caches ? formatBytes(caches[c.key]) : '…'}</span></div>
-                <div className="text-[10px] text-slate-500">{c.hint}</div>
+                <div className="text-[11px] text-slate-500">{c.hint}</div>
               </div>
               <ActionButton icon={Trash2} label="Clear" busy={running === c.task} disabled={!!running}
                 onClick={() => run(c.task, { label: `Clear ${c.label.toLowerCase()}`, confirmText: c.key === 'pm2logs' ? 'Empty the PM2 logs of every app on this server?' : undefined })} />

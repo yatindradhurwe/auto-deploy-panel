@@ -19,6 +19,7 @@ import {
   Cpu
 } from 'lucide-react'
 import ThemeToggle from './ThemeToggle'
+import Brand from './shell/Brand'
 
 /**
  * Organization (admin) sign in and signup at /login and /signup. Super admins use /admin/login.
@@ -139,46 +140,13 @@ export default function SaaSAuthPages({ apiBaseUrl = '', initialView = 'login' }
 
   return (
     <div className="min-h-screen bg-slate-950 app-canvas text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-white">
-      {/* Top Navigation */}
-      <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur-md sticky top-0 z-50 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
-            <Rocket className="w-6 h-6 text-onaccent" />
-          </div>
-          <div>
-            <div className="text-xl font-black bg-gradient-to-r from-cyan-400 via-indigo-300 to-purple-400 bg-clip-text text-transparent tracking-wider">
-              AutoDeploy
-            </div>
-            <div className="text-xs text-slate-400 font-mono">Autonomous Multi-Tenant Cloud Platform</div>
-          </div>
-        </div>
-
-        <div className="flex items-center space-x-3">
-        <ThemeToggle compact />
-        {view !== 'onboarding' && (
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={() => setView('login')}
-              className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${
-                view === 'login'
-                  ? 'bg-slate-800 text-cyan-400 border border-slate-700'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Sign In
-            </button>
-            {signupsOpen && <button
-              onClick={() => setView('signup')}
-              className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${
-                view === 'signup'
-                  ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 text-onaccent shadow-lg shadow-cyan-500/20'
-                  : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
-              }`}
-            >
-              Start Free Trial
-            </button>}
-          </div>
-        )}
+      <header className="h-16 shrink-0 px-4 sm:px-6 flex items-center justify-between gap-3">
+        <Brand />
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <ThemeToggle compact />
+          {view !== 'onboarding' && (view === 'login'
+            ? signupsOpen && <button type="button" onClick={() => setView('signup')} className="btn btn-secondary !h-9">Create account</button>
+            : <button type="button" onClick={() => setView('login')} className="btn btn-secondary !h-9">Sign in</button>)}
         </div>
       </header>
 
@@ -195,15 +163,12 @@ export default function SaaSAuthPages({ apiBaseUrl = '', initialView = 'login' }
 
       {/* Main Form Container */}
       <div className="flex-1 flex items-center justify-center p-6 relative overflow-hidden">
-        {/* Background Decorative Glow */}
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
 
         {view === 'login' && (
           <div className="w-full max-w-md bg-slate-900/80 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl relative z-10">
             <div className="text-center mb-8">
-              <h2 className="text-2xl font-bold text-white mb-2">Welcome Back</h2>
-              <p className="text-sm text-slate-400">Sign in to your AutoDeploy Organization Workspace</p>
+              <h2 className="text-2xl font-bold text-white mb-2">Sign in</h2>
+              <p className="text-sm text-slate-400">Use your organization account to open your servers</p>
             </div>
 
             {sessionNotice && !error && (
@@ -255,9 +220,9 @@ export default function SaaSAuthPages({ apiBaseUrl = '', initialView = 'login' }
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-onaccent font-bold rounded-xl shadow-lg shadow-cyan-500/25 transition-all flex items-center justify-center space-x-2"
+                className="w-full py-3.5 bg-accent hover:bg-accent-hover text-onaccent font-bold rounded-xl shadow-lg transition-all flex items-center justify-center space-x-2"
               >
-                {loading ? <Zap className="w-5 h-5 animate-spin" /> : <><span>Sign In to Dashboard</span><ArrowRight className="w-4 h-4" /></>}
+                {loading ? <Zap className="w-5 h-5 animate-spin" /> : <><span>Sign in</span><ArrowRight className="w-4 h-4" /></>}
               </button>
             </form>
 
@@ -279,7 +244,7 @@ export default function SaaSAuthPages({ apiBaseUrl = '', initialView = 'login' }
         {view === 'signup' && signupsOpen && (
           <div className="w-full max-w-md bg-slate-900/80 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl backdrop-blur-xl relative z-10">
             <div className="text-center mb-8">
-              <h2 className="text-2xl font-bold text-white mb-2">Create Workspace</h2>
+              <h2 className="text-2xl font-bold text-white mb-2">Create your workspace</h2>
               <p className="text-sm text-slate-400">Deploy applications on your own servers in minutes</p>
             </div>
 
@@ -353,9 +318,9 @@ export default function SaaSAuthPages({ apiBaseUrl = '', initialView = 'login' }
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-onaccent font-bold rounded-xl shadow-lg shadow-cyan-500/25 transition-all flex items-center justify-center space-x-2"
+                className="w-full py-3.5 bg-accent hover:bg-accent-hover text-onaccent font-bold rounded-xl shadow-lg transition-all flex items-center justify-center space-x-2"
               >
-                {loading ? <Zap className="w-5 h-5 animate-spin" /> : <><span>Create Workspace</span><ArrowRight className="w-4 h-4" /></>}
+                {loading ? <Zap className="w-5 h-5 animate-spin" /> : <><span>Create workspace</span><ArrowRight className="w-4 h-4" /></>}
               </button>
             </form>
           </div>
@@ -398,17 +363,17 @@ export default function SaaSAuthPages({ apiBaseUrl = '', initialView = 'login' }
                       onClick={() => setFormData({ ...formData, planId: p.id })}
                       className={`cursor-pointer border rounded-2xl p-5 relative transition-all ${
                         formData.planId === p.id
-                          ? 'bg-cyan-500/10 border-cyan-500 shadow-lg shadow-cyan-500/10'
+                          ? 'bg-cyan-500/10 border-cyan-500 shadow-lg'
                           : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
                       }`}
                     >
                       {p.recommended && (
-                        <span className="absolute -top-3 right-4 px-3 py-0.5 bg-cyan-500 text-slate-950 font-black text-[10px] rounded-full uppercase">
+                        <span className="absolute -top-3 right-4 px-3 py-0.5 bg-accent text-onaccent font-bold text-[11px] rounded-full uppercase">
                           Recommended
                         </span>
                       )}
                       <div className="font-bold text-white text-lg">{p.name}</div>
-                      <div className="text-2xl font-black text-cyan-400 my-2">{p.price}</div>
+                      <div className="text-2xl font-bold text-cyan-400 my-2">{p.price}</div>
                       <ul className="text-xs text-slate-400 space-y-1.5 font-medium">
                         <li className="flex items-center space-x-2"><Check className="w-3.5 h-3.5 text-cyan-400" /><span>{p.servers}</span></li>
                         <li className="flex items-center space-x-2"><Check className="w-3.5 h-3.5 text-cyan-400" /><span>{p.projects}</span></li>
@@ -421,7 +386,7 @@ export default function SaaSAuthPages({ apiBaseUrl = '', initialView = 'login' }
                 <button
                   onClick={handleCompleteOnboarding}
                   disabled={loading}
-                  className="w-full py-3.5 bg-gradient-to-r from-cyan-500 to-indigo-600 text-onaccent font-bold rounded-xl shadow-lg shadow-cyan-500/25 flex items-center justify-center space-x-2"
+                  className="w-full py-3.5 bg-accent text-onaccent font-bold rounded-xl shadow-lg flex items-center justify-center space-x-2"
                 >
                   {loading ? <Zap className="w-5 h-5 animate-spin" /> : <><span>Continue to Server Agent Setup</span><ArrowRight className="w-4 h-4" /></>}
                 </button>
@@ -455,7 +420,7 @@ export default function SaaSAuthPages({ apiBaseUrl = '', initialView = 'login' }
                   onClick={() => {
                     if (authToken && userObj) startSession(authToken, userObj, 'panel')
                   }}
-                  className="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-600 text-onaccent font-bold rounded-xl shadow-lg shadow-emerald-500/25 flex items-center justify-center space-x-2"
+                  className="w-full py-3.5 bg-emerald-700 text-onaccent font-bold rounded-xl shadow-lg flex items-center justify-center space-x-2"
                 >
                   <CheckCircle className="w-5 h-5" />
                   <span>Enter Organization Console</span>

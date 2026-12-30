@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { PageHeader } from './shell/PanelShell'
 import {
   Clock, Plus, RefreshCw, CheckCircle2, Play, AlertCircle,
   Calendar, Terminal, Trash2, Zap
@@ -79,38 +80,21 @@ export default function CronManager() {
   return (
     <div className="space-y-6 text-slate-100 font-sans">
       {/* Top Header Card */}
-      <div className="bg-slate-900/80 border border-white/10 backdrop-blur-2xl rounded-3xl p-6 shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20 shadow-inner">
-              <Clock className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
-                Cron Jobs & Scheduled Automation Studio
-                <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2.5 py-0.5 rounded-full font-mono font-bold">TASK SCHEDULER</span>
-              </h2>
-              <p className="text-xs text-slate-400 font-mono mt-0.5">
-                Automate server maintenance, background worker scripts, and database backup routines.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <button
+      <PageHeader flush title="Cron jobs" description="Schedule maintenance, background scripts and database backups." actions={<>
+          <button
           onClick={fetchCronJobs}
-          className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 px-4 py-2 rounded-xl font-mono flex items-center space-x-2 transition cursor-pointer"
+          className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 px-4 py-2 rounded-xl flex items-center space-x-2 transition cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Sync Crontab</span>
         </button>
-      </div>
+        </>} />
 
       {/* Grid: Active Crontab & Add Form */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Active Jobs List (Col-Span 2) */}
-        <div className="lg:col-span-2 bg-slate-900/80 border border-white/10 rounded-3xl p-6 shadow-2xl space-y-4">
-          <h3 className="text-sm font-bold text-white font-mono flex items-center gap-2">
+        <div className="lg:col-span-2 bg-slate-900/80 border border-white/10 rounded-2xl p-6 shadow-2xl space-y-4">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <Calendar className="w-4 h-4 text-amber-400" />
             Active Scheduled Crontab Tasks ({jobs.length})
           </h3>
@@ -134,7 +118,7 @@ export default function CronManager() {
                 </div>
 
                 <div className="flex items-center space-x-2">
-                  <span className="text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-full font-bold">
+                  <span className="text-[11px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-full font-bold">
                     RUNNING
                   </span>
                 </div>
@@ -144,8 +128,8 @@ export default function CronManager() {
         </div>
 
         {/* Add New Cron Form */}
-        <div className="bg-slate-900/80 border border-white/10 rounded-3xl p-6 shadow-2xl space-y-4">
-          <h3 className="text-sm font-bold text-white font-mono flex items-center gap-2">
+        <div className="bg-slate-900/80 border border-white/10 rounded-2xl p-6 shadow-2xl space-y-4">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2">
             <Plus className="w-4 h-4 text-cyan-400" />
             Add New Cron Task
           </h3>
@@ -153,7 +137,7 @@ export default function CronManager() {
           {/* Quick Presets */}
           <div className="space-y-2">
             <span className="text-[11px] font-mono text-slate-400 block">Quick Schedule Presets:</span>
-            <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
               <button
                 type="button"
                 onClick={() => handlePreset('*/5 * * * *', 'curl -s https://mywebsite.com/api/ping')}
@@ -189,7 +173,7 @@ export default function CronManager() {
             </div>
           </div>
 
-          <form onSubmit={handleAddCron} className="space-y-3 text-xs font-mono pt-2">
+          <form onSubmit={handleAddCron} className="space-y-3 text-xs pt-2">
             <div>
               <label className="text-slate-400 block mb-1">5-Field Cron Expression</label>
               <input
@@ -215,7 +199,7 @@ export default function CronManager() {
             <button
               type="submit"
               disabled={saving || !schedule || !command}
-              className="w-full bg-gradient-to-r from-amber-600 via-orange-600 to-yellow-600 hover:from-amber-500 hover:to-yellow-500 text-onaccent font-bold py-2.5 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+              className="w-full bg-amber-400 hover:bg-amber-300 text-[#1a1200] font-bold py-2.5 rounded-xl shadow-lg transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
             >
               <Zap className="w-4 h-4" />
               <span>{saving ? 'Updating Crontab...' : 'Add Scheduled Task'}</span>
