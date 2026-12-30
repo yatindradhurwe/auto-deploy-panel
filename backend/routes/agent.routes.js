@@ -7,8 +7,14 @@ import { publicServer, testServerConnection, connectCloudServer, normalizePrivat
 import { normalizeFtpHost, testFtpLogin } from '../services/ftp.service.js'
 import { checkEntitlement } from '../services/subscription.service.js'
 import { isSystemAdminUser } from '../config/secrets.js'
+import { isOrgAdmin, visibleServers } from '../services/project-access.service.js'
 
 const router = express.Router()
+
+/** Connecting and removing servers is for organization owners and admins (and platform admins). */
+const canManageServers = (req) => isOrgAdmin(req) || isSystemAdminUser(req.user)
+const requireServerAdmin = (req, res, next) => (canManageServers(req) ? next()
+  : res.status(403).json({ success: false, error: 'Only organization owners and admins can connect or remove servers.' }))
 
 /**
  * GET /install.sh
@@ -67,9 +73,10 @@ router.post('/heartbeat', (req, res) => {
  */
 router.get('/servers', authenticateToken, requireTenant, (req, res) => {
   try {
-    // Credentials never leave the backend
-    const servers = getServersByOrgId(req.tenant.organizationId).map(publicServer)
-    res.json({ servers })
+    // Credentials never leave the backend; members only get the servers shared with them
+    const canManage = canManageServers(req)
+    const servers = visibleServers(req.user.id, req.tenant.organizationId, canManage ? 'OWNER' : req.tenant.memberRole).map(publicServer)
+    res.json({ servers, canManage })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -79,7 +86,7 @@ router.get('/servers', authenticateToken, requireTenant, (req, res) => {
  * POST /api/agent/servers
  * Manually connect a new server via SSH / IP credentials
  */
-router.post('/servers', authenticateToken, requireTenant, async (req, res) => {
+router.post('/servers', authenticateToken, requireTenant, requireServerAdmin, async (req, res) => {
   try {
     const {
       name,
@@ -209,7 +216,7 @@ router.post('/servers', authenticateToken, requireTenant, async (req, res) => {
 /**
  * DELETE /api/agent/servers/:id
  */
-router.delete('/servers/:id', authenticateToken, requireTenant, (req, res) => {
+router.delete('/servers/:id', authenticateToken, requireTenant, requireServerAdmin, (req, res) => {
   try {
     const server = getServerById(req.params.id)
     if (!server || !validateResourceOwnership(server, req)) return res.status(404).json({ error: 'Server not found.' })

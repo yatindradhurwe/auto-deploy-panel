@@ -1,5 +1,6 @@
 import { isSystemAdminUser } from '../config/secrets.js'
-import { getOrganizationById, getOrganizationsByUserId, getOrganizationMembers, getServerById, getServersByOrgId, getUserById } from '../services/db.service.js'
+import { getOrganizationById, getOrganizationsByUserId, getOrganizationMembers, getServerById, getUserById } from '../services/db.service.js'
+import { visibleServers } from '../services/project-access.service.js'
 
 /**
  * Tenant Context Middleware
@@ -62,6 +63,8 @@ export const requireTenant = (req, res, next) => {
       if (server && server.organizationId && server.organizationId !== orgId && !isSystemAdmin) {
         return res.status(403).json({ error: 'Access denied: this server belongs to another organization.', code: 'SERVER_FORBIDDEN' })
       }
+      // A server not shared with this member is answered like a removed one, so the panel picks another
+      if (server && !isSystemAdmin && !visibleServers(user.id, orgId, memberRole).some(s => s.id === server.id)) server = null
       if (!server) {
         serverMissing = true
         serverId = null
@@ -69,7 +72,7 @@ export const requireTenant = (req, res, next) => {
     }
 
     if (!server && !serverMissing) {
-      const orgServers = getServersByOrgId(orgId).filter(s => !s.blocked)
+      const orgServers = visibleServers(user.id, orgId, isSystemAdmin ? 'OWNER' : memberRole).filter(s => !s.blocked)
       if (orgServers.length > 0) {
         server = orgServers[0]
         serverId = server.id

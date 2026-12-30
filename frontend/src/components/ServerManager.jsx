@@ -7,7 +7,7 @@ import CloudServerFields, { cloudServerPayload, emptyCloudLogin } from './CloudS
 export default function ServerManager({ onSelectServer }) {
   const { token: jwtToken } = useAuth()
   // refreshServers keeps the shared servers store (selector, hub) in step with changes made here
-  const { activeServer, servers: liveServers, refresh: refreshServers } = useServers()
+  const { activeServer, servers: liveServers, refresh: refreshServers, canManageServers } = useServers()
   const [servers, setServers] = useState([])
   const [loading, setLoading] = useState(true)
   const [showAddModal, setShowAddModal] = useState(false)
@@ -225,13 +225,13 @@ export default function ServerManager({ onSelectServer }) {
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
 
-          <button
+          {canManageServers && <button
             onClick={() => setShowAddModal(true)}
             className="px-4 py-2.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-onaccent font-semibold rounded-xl shadow-lg shadow-cyan-950/30 flex items-center gap-2 transition cursor-pointer text-xs"
           >
             <Plus className="w-4 h-4" />
             <span>Connect Server Node</span>
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -518,13 +518,13 @@ export default function ServerManager({ onSelectServer }) {
 
                 <div className="flex items-center gap-1.5">
                   {renderTypeBadge(srv.serverType)}
-                  <button
+                  {canManageServers && <button
                     onClick={(e) => handleDeleteServer(srv.id, e)}
                     className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition"
                     title="Disconnect Server"
                   >
                     <Trash2 className="w-4 h-4" />
-                  </button>
+                  </button>}
                 </div>
               </div>
 

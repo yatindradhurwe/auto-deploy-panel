@@ -1,0 +1,125 @@
+import assert from 'assert'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+import express from 'express'
+
+// Members only see and reach the servers and projects shared with them. Throwaway database.
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'autodeploy-team-test-'))
+process.env.AUTODEPLOY_DB_PATH = path.join(TMP, 'db.json')
+process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }))
+const { readDb, writeDb } = await import('../services/db.service.js')
+const { signSessionToken, authenticateToken } = await import('../middleware/auth.middleware.js')
+const { requireTenant } = await import('../middleware/tenant.middleware.js')
+const { requireStudioAccess } = await import('../middleware/studioAccess.middleware.js')
+const { isProjectDir } = await import('../services/project-access.service.js')
+const routes = async (n) => (await import(`../routes/${n}.routes.js`)).default
+const test = async (name, fn) => { await fn(); console.log(`ok - ${name}`) }
+
+const db = readDb()
+const addUser = (id) => { db.users[id] = { id, email: `${id}@example.com`, fullName: id, status: 'active', isVerified: true, organizationId: 'org-t' } }
+for (const id of ['boss', 'dev', 'out']) addUser(id)
+db.organizations['org-t'] = { id: 'org-t', name: 'T', ownerId: 'boss', status: 'active' }
+db.organizationMembers.push({ id: 'm1', organizationId: 'org-t', userId: 'boss', role: 'OWNER' }, { id: 'm2', organizationId: 'org-t', userId: 'dev', role: 'DEVELOPER' })
+for (const [id, ip] of [['srv-a', '192.0.2.1'], ['srv-b', '192.0.2.2'], ['srv-c', '192.0.2.3']]) {
+  db.servers[id] = { id, name: id, organizationId: 'org-t', ipAddress: ip, port: 22, username: 'root', password: 'TOPSECRET', sshKey: 'TOPSECRET' }
+}
+db.servers['srv-other'] = { id: 'srv-other', name: 'other', organizationId: 'org-x', ipAddress: '192.0.2.9' }
+writeDb(db)
+
+const app = express()
+app.use(express.json())
+app.use('/api/auth', await routes('auth'))
+app.use('/api/agent', await routes('agent'))
+app.use('/api/team', await routes('team'))
+app.use('/api/projects', await routes('projects'))
+// The real authorization, with a stand-in for the studio routes that would open SSH
+app.use('/api/studio', authenticateToken, requireTenant, requireStudioAccess, (req, res) => res.json({ level: req.studioAccess.level, serverId: req.tenant.serverId }))
+const web = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
+const tokens = Object.fromEntries(['boss', 'dev'].map((id) => [id, signSessionToken(readDb().users[id], { organizationId: 'org-t', req: { headers: {}, ip: '127.0.0.1' } })]))
+const call = async (who, method, url, { body, server } = {}) => {
+  const res = await fetch(`http://127.0.0.1:${web.address().port}/api${url}`, {
+    method, headers: { Authorization: `Bearer ${tokens[who]}`, 'Content-Type': 'application/json', ...(server ? { 'X-Server-Id': server } : {}) }, body: body && JSON.stringify(body)
+  })
+  const text = await res.text()
+  return { status: res.status, text, body: JSON.parse(text), missing: res.headers.get('X-Server-Missing') }
+}
+const seen = async (who) => (await call(who, 'GET', '/agent/servers')).body.servers.map((s) => s.id).sort()
+const share = (serverId, role) => call('boss', 'PUT', `/team/members/dev/servers/${serverId}`, { body: { role } })
+const APP = '/var/www/shop'
+
+await test('a new member sees no servers; the owner sees all of them', async () => {
+  assert.deepStrictEqual(await seen('dev'), [])
+  assert.deepStrictEqual(await seen('boss'), ['srv-a', 'srv-b', 'srv-c'])
+  const r = await call('dev', 'GET', '/studio/projects')
+  assert.strictEqual(r.status, 403)
+  assert.match(r.body.error, /shared with you yet/)
+})
+
+await test('sessions never carry server credentials, and only visible servers', async () => {
+  const dev = await call('dev', 'GET', '/auth/me')
+  const boss = await call('boss', 'GET', '/auth/me')
+  assert.strictEqual(dev.status, 200, dev.text)
+  assert.deepStrictEqual(dev.body.servers, [])
+  assert.strictEqual(boss.body.servers.length, 3)
+  assert.ok(!boss.text.includes('TOPSECRET'))
+})
+
+await test('a whole-server share opens that server only, at the given level', async () => {
+  assert.strictEqual((await share('srv-b', 'viewer')).status, 200)
+  assert.deepStrictEqual(await seen('dev'), ['srv-b'])
+  const act = (url, server = 'srv-b', projectPath = APP) => call('dev', 'POST', url, { server, body: { projectPath } })
+  assert.strictEqual((await act('/studio/git/status')).status, 200)
+  assert.strictEqual((await act('/studio/env/get')).status, 403, 'viewers cannot read .env')
+  await share('srv-b', 'manager')
+  assert.strictEqual((await act('/studio/env/get')).body.level, 'manager')
+  for (const dir of ['/', '/etc', '/root/.ssh', '/home/u/.ssh', '/opt/autodeploy-supabase/apps/x']) assert.strictEqual((await act('/studio/files/tree', 'srv-b', dir)).status, 403, dir)
+  assert.strictEqual((await call('dev', 'POST', '/studio/pm2/control', { server: 'srv-b', body: { appName: 'any-app' } })).status, 200)
+  for (const url of ['/studio/databases', '/studio/terminal/exec']) assert.strictEqual((await act(url)).status, 403, url)
+  const hidden = await act('/studio/git/status', 'srv-a')
+  assert.ok(hidden.status === 404 && hidden.missing === '1', 'a server not shared looks like a removed one')
+  assert.strictEqual((await call('dev', 'GET', '/studio/projects')).body.serverId, 'srv-b', 'the default server is a visible one')
+})
+
+await test('a project share shows its server with that project only', async () => {
+  const r = await call('boss', 'POST', '/projects/shares', { server: 'srv-c', body: { projectPath: APP, projectName: 'shop', appNames: ['shop'], userId: 'dev', role: 'manager' } })
+  assert.strictEqual(r.status, 200, r.text)
+  assert.deepStrictEqual(await seen('dev'), ['srv-b', 'srv-c'])
+  const on = (projectPath) => call('dev', 'POST', '/studio/env/get', { server: 'srv-c', body: { projectPath } })
+  assert.strictEqual((await on(APP)).status, 200)
+  assert.strictEqual((await on('/var/www/other')).status, 403)
+  await share('srv-c', 'viewer')
+  assert.strictEqual((await on(APP)).status, 200, 'the higher project level is kept')
+  assert.strictEqual((await on('/var/www/other')).status, 403)
+  await share('srv-c', null)
+  const list = (await call('boss', 'GET', '/team/members')).body.members.find((m) => m.userId === 'dev')
+  assert.deepStrictEqual(list.access, { fullAccess: false, servers: ['srv-b'], projects: ['shop'] })
+})
+
+await test('only owners and admins manage access and servers', async () => {
+  for (const [method, url, body] of [['GET', '/team/members/dev/access'], ['PUT', '/team/members/dev/servers/srv-a', { role: 'manager' }], ['DELETE', '/agent/servers/srv-b'], ['POST', '/agent/servers', { ipAddress: '192.0.2.50' }]]) {
+    assert.strictEqual((await call('dev', method, url, { body })).status, 403, url)
+  }
+  assert.ok(readDb().servers['srv-b'])
+  assert.strictEqual((await call('dev', 'GET', '/team/members')).body.members[0].access, undefined)
+  assert.strictEqual((await share('srv-other', 'viewer')).status, 404)
+  assert.strictEqual((await share('srv-a', 'owner')).status, 400)
+  assert.strictEqual((await call('boss', 'PUT', '/team/members/out/servers/srv-a', { body: { role: 'viewer' } })).status, 404)
+  assert.strictEqual((await call('boss', 'PUT', '/team/members/boss/servers/srv-a', { body: { role: 'viewer' } })).status, 400)
+})
+
+await test('access ends when it is taken away or the member is removed', async () => {
+  await share('srv-b', null)
+  assert.deepStrictEqual(await seen('dev'), ['srv-c'])
+  await share('srv-a', 'manager')
+  await call('boss', 'DELETE', '/team/members/dev')
+  assert.deepStrictEqual([readDb().serverShares.length, (readDb().projectShares || []).length], [0, 0])
+})
+
+await test('project folders are told apart from system folders', () => {
+  for (const d of ['/var/www/a', '/var/www/a/b', '/home/u/htdocs/x.com', '/root/app', '/opt/app', '/srv/app']) assert.ok(isProjectDir(d), d)
+  for (const d of ['/', '/var/www', '/var/www/html', '/home/u', '/root', '/etc/nginx', '/var/lib/mysql', '/root/.pm2']) assert.ok(!isProjectDir(d), d)
+})
+
+web.close()
+process.exit(0)

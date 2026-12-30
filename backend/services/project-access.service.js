@@ -1,6 +1,6 @@
 import path from 'path'
 import crypto from 'crypto'
-import { readDb, writeDb, getOrganizationMembers } from './db.service.js'
+import { readDb, writeDb, getOrganizationMembers, getServersByOrgId } from './db.service.js'
 import { isSystemAdminUser } from '../config/secrets.js'
 import { isLocalServer } from './host.service.js'
 
@@ -12,6 +12,9 @@ import { isLocalServer } from './host.service.js'
  *  - 'owner'   organization OWNER/ADMIN: every project on the organization's own servers
  *  - 'manager' shared with a DEVELOPER/VIEWER: deploy, restart, logs, env, files, git for that project
  *  - 'viewer'  shared read-only: status, logs, git history
+ *
+ * DEVELOPER/VIEWER members get in through a project share, or a server share that gives the same level
+ * on every project of one server. They only see the servers they have a share on.
  *
  * A project is identified by its server and directory (projects are discovered on the server,
  * so not every project has a database record).
@@ -75,9 +78,79 @@ export function projectLevel(req, { projectPath = null, appName = null } = {}) {
   if (!server || isPlatformHost(server)) return null
   if (ORG_ADMIN_ROLES.includes(memberRole(req))) return 'owner'
   const dir = normalizeProjectPath(projectPath)
+  if (!dir && !appName) return null
   const share = sharesForUser(req.user.id, req.tenant.organizationId, server.id)
     .find((s) => (!dir || s.projectPath === dir) && (!appName || (s.appNames || []).includes(String(appName))))
-  return share && (dir || appName) ? share.role : null
+  const whole = !dir || isProjectDir(dir) ? serverShareRole(req.user.id, req.tenant.organizationId, server.id) : null
+  return RANK[whole] > (RANK[share?.role] || 0) ? whole : share?.role || null
+}
+
+/**
+ * Folders a server share covers: app folders, not the system, other people's dot folders (.ssh) or the
+ * panel's own data in /opt. A project somewhere else can still be shared by itself.
+ */
+export function isProjectDir(dir) {
+  return /^(\/var\/www|\/home\/[^/]+|\/root|\/opt|\/srv)\/[^/.][^/]*(\/|$)/.test(dir) && !/^\/(var\/www\/html|opt\/autodeploy-[^/]*)(\/|$)/.test(dir)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Server access
+// ---------------------------------------------------------------------------------------------
+
+export function serverShareRole(userId, organizationId, serverId) {
+  return (readDb().serverShares || []).find((s) => s.userId === userId && s.organizationId === organizationId && s.serverId === serverId)?.role || null
+}
+
+/** The organization's servers this member may see: all for owners/admins, else those shared with them (whole or one project). */
+export function visibleServers(userId, organizationId, role, servers = getServersByOrgId(organizationId)) {
+  if (ORG_ADMIN_ROLES.includes(String(role || '').toUpperCase())) return servers
+  const ids = new Set([...(readDb().serverShares || []), ...allShares()]
+    .filter((s) => s.userId === userId && s.organizationId === organizationId).map((s) => s.serverId))
+  return servers.filter((s) => ids.has(s.id))
+}
+
+function requireShareableMember(req, userId) {
+  if (!isOrgAdmin(req)) throw httpError(403, 'Only organization owners and admins can manage access.')
+  const member = getOrganizationMembers(req.tenant.organizationId).find((m) => m.userId === userId)
+  if (!member) throw httpError(404, 'This person is not a member of your organization.')
+  return member
+}
+
+/** One member's access to each of the organization's servers and the projects shared with them. */
+export function memberAccess(req, userId) {
+  const member = requireShareableMember(req, userId)
+  const orgId = req.tenant.organizationId
+  const projects = sharesForUser(userId, orgId)
+  return {
+    fullAccess: ORG_ADMIN_ROLES.includes(String(member.role).toUpperCase()),
+    servers: getServersByOrgId(orgId).map((s) => ({
+      id: s.id,
+      name: s.name,
+      address: s.ipAddress || s.hostname || '',
+      shareable: !isPlatformHost(s),
+      role: serverShareRole(userId, orgId, s.id),
+      projects: projects.filter((p) => p.serverId === s.id).map(({ id, projectPath, projectName, role }) => ({ id, projectPath, projectName, role }))
+    }))
+  }
+}
+
+/** Gives a member every project on a server ('manager' | 'viewer'), or takes that away (role null). */
+export function setServerShare(req, userId, serverId, role) {
+  const member = requireShareableMember(req, userId)
+  const orgId = req.tenant.organizationId
+  const server = getServersByOrgId(orgId).find((s) => s.id === serverId)
+  if (!server) throw httpError(404, 'Server not found.')
+  if (role !== null && !SHARE_ROLES.includes(role)) throw httpError(400, 'role must be "manager", "viewer" or null.')
+  if (role) {
+    if (isPlatformHost(server)) throw httpError(403, 'The platform host cannot be shared. Share one of your organization\'s own servers.')
+    if (ORG_ADMIN_ROLES.includes(String(member.role).toUpperCase())) throw httpError(400, `${member.email} is an organization ${member.role} and already has access to every server.`)
+  }
+  const db = readDb()
+  const mine = (s) => s.organizationId === orgId && s.userId === userId && s.serverId === serverId
+  db.serverShares = (db.serverShares || []).filter((s) => !mine(s))
+  if (role) db.serverShares.push({ organizationId: orgId, serverId, userId, role, grantedBy: req.user.id, grantedAt: new Date().toISOString() })
+  writeDb(db)
+  return { member, server }
 }
 
 export function hasLevel(level, required) {
@@ -161,10 +234,11 @@ export function revokeShare(req, shareId) {
   return share
 }
 
-/** Called when someone leaves an organization so their project access goes with them. */
+/** Called when someone leaves an organization so their server and project access goes with them. */
 export function removeSharesForMember(organizationId, userId) {
   const db = readDb()
-  const before = (db.projectShares || []).length
-  db.projectShares = (db.projectShares || []).filter((s) => !(s.organizationId === organizationId && s.userId === userId))
-  if (db.projectShares.length !== before) writeDb(db)
+  const others = (list) => (list || []).filter((s) => !(s.organizationId === organizationId && s.userId === userId))
+  db.projectShares = others(db.projectShares)
+  db.serverShares = others(db.serverShares)
+  writeDb(db)
 }

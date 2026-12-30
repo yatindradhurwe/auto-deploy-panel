@@ -30,6 +30,13 @@ Each server shows live status — **online** with CPU, RAM, disk and running app
 ### What a connected server needs
 bash and standard Linux tools. For full functionality: Node.js + PM2 (running apps), nginx (domains), certbot (HTTPS), Git, and the database CLIs your apps use. Missing tools are reported clearly when a feature needs them.
 
+## Team access
+Owners and admins see every server. **Developers** and **viewers** only see what is shared with them. In **Team Members → Manage access**, choose for each server:
+- **Whole server** — every project on it, including projects added later, as **Manager** (deploy updates, restart, logs, env, files, git) or **Viewer** (status, logs, git history).
+- **Only some projects** — open **Choose projects** and set Manager or Viewer per project. The member sees that server with only those projects.
+
+Connecting servers, new deployments, terminal, databases, nginx, SSL and cron stay with owners and admins.
+
 ## Projects hub
 Lists the projects found on the selected server: folders in `/var/www` and `/home/*/htdocs`, apps running under PM2, and the domains nginx serves for them. Projects deployed through the panel appear with their recorded name and domain. Open a project to enter its studio.
 

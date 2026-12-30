@@ -9,17 +9,17 @@ import { loadActiveServerFor, setActiveServerId as rememberActiveServer } from '
  * Until the list has loaded the selection is unconfirmed, and screens wait for `ready`.
  */
 
-const initialState = { servers: [], activeServerId: '', loading: true, loaded: false, error: '' }
+const initialState = { servers: [], activeServerId: '', loading: true, loaded: false, error: '', canManageServers: false }
 
 function reducer(state, action) {
   switch (action.type) {
     case 'LOADING':
       return { ...state, loading: true, error: '' }
     case 'LOADED': {
-      const { servers } = action
+      const { servers, canManageServers } = action
       // Keep the remembered server if it still exists; otherwise fall back to the first one
       const activeServerId = servers.some((s) => s.id === state.activeServerId) ? state.activeServerId : (servers[0]?.id || '')
-      return { ...state, servers, activeServerId, loading: false, loaded: true }
+      return { ...state, servers, canManageServers, activeServerId, loading: false, loaded: true }
     }
     case 'LIVE_STATUS': {
       const byId = new Map(action.servers.map((s) => [s.id, s]))
@@ -46,7 +46,7 @@ export function ServersProvider({ children }) {
     dispatch({ type: 'LOADING' })
     try {
       const data = await apiRequest(token, '/api/agent/servers')
-      dispatch({ type: 'LOADED', servers: data.servers || [] })
+      dispatch({ type: 'LOADED', servers: data.servers || [], canManageServers: data.canManage === true })
       // Live reachability and load; organization users without server access just skip it
       apiRequest(token, '/api/studio/servers')
         .then((live) => live?.servers && dispatch({ type: 'LIVE_STATUS', servers: live.servers }))

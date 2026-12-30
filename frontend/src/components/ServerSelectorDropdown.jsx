@@ -23,7 +23,7 @@ const emptyServer = {
  * overrides; by default it shows and changes the store's selected server.
  */
 export default function ServerSelectorDropdown({ activeServerId: activeOverride, onServerSelect: onSelectOverride }) {
-  const { servers, activeServerId: storeActiveId, loading, refresh: fetchServers, selectServer, connectServer } = useServers()
+  const { servers, activeServerId: storeActiveId, loading, refresh: fetchServers, selectServer, connectServer, canManageServers } = useServers()
   const activeServerId = activeOverride || storeActiveId
   const onServerSelect = onSelectOverride || selectServer
   const [isOpen, setIsOpen] = useState(false)
@@ -38,7 +38,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
 
   const currentServer = servers.find(s => s.id === activeServerId) || servers[0] || {
     id: '',
-    name: loading ? 'Loading servers…' : 'No server connected',
+    name: loading ? 'Loading servers…' : canManageServers ? 'No server connected' : 'No server shared with you',
     ipAddress: '',
     serverType: 'vps',
     status: 'offline'
@@ -90,7 +90,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
       {isOpen && (
         <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-slate-900 border border-slate-800 rounded-xl shadow-2xl z-50 overflow-hidden backdrop-blur-xl">
           <div className="p-2.5 border-b border-slate-800 flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-            <span>Your Connected Servers ({servers.length})</span>
+            <span>{canManageServers ? 'Your Connected Servers' : 'Servers Shared With You'} ({servers.length})</span>
             <button onClick={fetchServers} className="hover:text-cyan-400 cursor-pointer">
               <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -132,7 +132,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
             ))}
           </div>
 
-          <div className="p-2 border-t border-slate-800 bg-slate-950/60">
+          {canManageServers && <div className="p-2 border-t border-slate-800 bg-slate-950/60">
             <button
               onClick={() => {
                 setIsOpen(false)
@@ -143,7 +143,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
               <Plus className="w-3.5 h-3.5" />
               <span>Connect Server (VPS/Shared/Cloud)</span>
             </button>
-          </div>
+          </div>}
         </div>
       )}
 

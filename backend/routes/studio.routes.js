@@ -11,7 +11,7 @@ import { assertEntitlement } from '../services/subscription.service.js'
 import { issueTerminalTicket } from '../services/terminal.service.js'
 import { updateProject, deleteProject } from '../services/project-ops.service.js'
 import { validateResourceOwnership } from '../middleware/tenant.middleware.js'
-import { filterProjectsForUser, sharesForUser, projectLevel, hasLevel, isSuperSession } from '../services/project-access.service.js'
+import { filterProjectsForUser, sharesForUser, projectLevel, hasLevel, isSuperSession, visibleServers, serverShareRole } from '../services/project-access.service.js'
 import { loadSettings, saveSection, checkPwa } from '../services/project-settings.service.js'
 import { fetchPreview, frameBlockReason, injectBaseHref, escapeHtml } from '../services/preview-proxy.service.js'
 import {
@@ -165,6 +165,7 @@ function visibleProjects(req, projects) {
 /** Shared members only see the PM2 processes of projects shared with them. */
 function visibleProcesses(req, processes) {
   if (req.studioAccess?.level !== 'member') return processes
+  if (serverShareRole(req.user.id, req.tenant.organizationId, req.tenant.server?.id)) return processes
   const names = new Set(sharesForUser(req.user.id, req.tenant.organizationId, req.tenant.server?.id).flatMap(s => s.appNames || []))
   return processes.filter(p => names.has(p.name))
 }
@@ -195,7 +196,7 @@ async function serverStatus(server, { fresh = false } = {}) {
 function orgServers(req) {
   const servers = isSuperAdminUser(req) && req.tenant?.organizationId === 'org-default'
     ? Object.values(readDb().servers || {}).filter(s => s.organizationId === 'org-default' || !s.organizationId)
-    : getServersByOrgId(req.tenant?.organizationId)
+    : visibleServers(req.user.id, req.tenant?.organizationId, isSuperAdminUser(req) ? 'OWNER' : req.tenant?.memberRole)
   return servers
 }
 

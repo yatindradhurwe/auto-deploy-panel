@@ -87,6 +87,9 @@ export function requireStudioAccess(req, res, next) {
   if (!match) return deny(res, 403, 'Access denied. This action requires platform administrator privileges.')
   const [, policy] = match
 
+  if (needsServer && !req.tenant?.server && !isOrgAdmin(req)) {
+    return deny(res, 403, 'No server or project is shared with you yet. Ask your organization\'s owner or admin for access.', 'NO_ACCESS')
+  }
   if (needsServer && isPlatformHost(req.tenant?.server)) {
     return deny(res, 403, 'Select one of your organization\'s servers. The platform host is managed by platform staff.', 'PLATFORM_HOST')
   }

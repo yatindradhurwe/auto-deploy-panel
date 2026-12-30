@@ -6,6 +6,8 @@ import { getPlatformRole, getUserStatus, getPlatformSettings } from '../services
 import { revokeSession } from '../services/session.service.js'
 import { grantSignupBonus } from '../services/ai-credits.service.js'
 import { notifyUser } from '../services/notify.service.js'
+import { visibleServers } from '../services/project-access.service.js'
+import { publicServer } from '../services/host.service.js'
 import { createRateLimiter, rejectIfLimited, clientIp } from '../middleware/rateLimit.middleware.js'
 import {
   getUserByEmail,
@@ -16,13 +18,19 @@ import {
   getOrganizationById,
   createOrganization,
   updateOrganization,
-  getServersByOrgId,
+  getOrganizationMembers,
   getUserSettings,
   saveUserSettings,
   recordAuditLog
 } from '../services/db.service.js'
 
 const router = express.Router()
+
+/** The servers this account may see in its organization, without their credentials. */
+function sessionServers(user, organizationId) {
+  const role = getOrganizationMembers(organizationId).find(m => m.userId === user.id)?.role
+  return visibleServers(user.id, organizationId, getPlatformRole(user) === 'superadmin' ? 'OWNER' : role).map(publicServer)
+}
 
 // Configurable System Default Admin (bootstrap password only comes from env, never a hardcoded default)
 const DEFAULT_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admin@tipcrm.com').toLowerCase()
@@ -196,7 +204,7 @@ router.post('/login', (req, res) => {
     const orgs = getOrganizationsByUserId(user.id)
     const activeOrgId = user.organizationId || (orgs.length > 0 ? orgs[0].id : 'org-default')
     const activeOrg = getOrganizationById(activeOrgId) || (orgs.length > 0 ? orgs[0] : null)
-    const servers = activeOrgId ? getServersByOrgId(activeOrgId) : []
+    const servers = sessionServers(user, activeOrgId)
 
     const token = signSessionToken(user, { organizationId: activeOrgId, req })
 
@@ -257,7 +265,7 @@ router.get('/me', authenticateToken, (req, res) => {
     const orgs = getOrganizationsByUserId(user.id)
     const activeOrgId = user.organizationId || (orgs.length > 0 ? orgs[0].id : 'org-default')
     const activeOrg = getOrganizationById(activeOrgId)
-    const servers = activeOrgId ? getServersByOrgId(activeOrgId) : []
+    const servers = sessionServers(user, activeOrgId)
 
     res.json({
       user: {

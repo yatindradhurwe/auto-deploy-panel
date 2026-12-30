@@ -11,10 +11,12 @@ import {
 } from 'lucide-react'
 import ThemeToggle from './ThemeToggle'
 import { useAuth } from '../store/AuthContext'
+import { useServers } from '../store/ServersContext'
 import CloudServerFields, { cloudServerPayload, emptyCloudLogin } from './CloudServerFields'
 
 export default function ServerConnectLanding({ currentUser, apiBaseUrl = '', servers, loadingServers, onSelectServer, onConnectServer, connecting }) {
   const { logout } = useAuth()
+  const { canManageServers, ready } = useServers()
   const [activeTab, setActiveTab] = useState('servers') // 'servers' | 'billing' | 'team' | 'support' | 'profile'
   const [showConnectModal, setShowConnectModal] = useState(false)
 
@@ -146,13 +148,13 @@ export default function ServerConnectLanding({ currentUser, apiBaseUrl = '', ser
             <span className="hidden sm:inline">Upgrade Plan</span>
           </button>
 
-          <button
+          {canManageServers && <button
             onClick={() => setShowConnectModal(true)}
             className="h-8.5 px-4 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-onaccent font-extrabold rounded-xl text-xs font-mono shadow-lg shadow-cyan-500/20 inline-flex items-center space-x-1.5 transition transform hover:scale-[1.02] cursor-pointer shrink-0"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>Connect Server</span>
-          </button>
+          </button>}
           <button
             onClick={logout}
             title="Log out"
@@ -255,8 +257,15 @@ export default function ServerConnectLanding({ currentUser, apiBaseUrl = '', ser
                   </div>
                 ))}
 
+                {ready && !canManageServers && servers.length === 0 && (
+                  <div className="md:col-span-2 lg:col-span-3 bg-slate-900/40 border border-white/10 rounded-3xl p-10 text-center">
+                    <h4 className="font-extrabold text-white text-sm">No servers are shared with you yet</h4>
+                    <p className="text-xs text-slate-400 mt-2">Ask your organization's owner or admin to give you access to a server or project from Team Members.</p>
+                  </div>
+                )}
+
                 {/* Connect Server Card Action */}
-                <div
+                {canManageServers && <div
                   onClick={() => setShowConnectModal(true)}
                   className="bg-slate-900/40 border-2 border-dashed border-white/10 hover:border-cyan-500/60 rounded-3xl p-6 flex flex-col items-center justify-center space-y-4 text-center transition-all duration-300 cursor-pointer hover:bg-slate-900/40 min-h-[220px] backdrop-blur-xl group"
                 >
@@ -267,7 +276,7 @@ export default function ServerConnectLanding({ currentUser, apiBaseUrl = '', ser
                     <h4 className="font-extrabold text-white text-sm tracking-tight group-hover:text-cyan-300 transition">Connect Another Server Node</h4>
                     <p className="text-xs text-slate-500 font-mono mt-1">VPS, Dedicated, cPanel, or Cloud Instance</p>
                   </div>
-                </div>
+                </div>}
               </div>
             )}
           </div>

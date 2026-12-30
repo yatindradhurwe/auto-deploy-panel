@@ -144,5 +144,5 @@ Lets Claude Code, Claude Desktop, Cursor or any MCP client work on one project w
 
 ## Admin, team, billing
 - `/api/admin` (admin): `overview`, `users` (+ `suspend`, `activate`, `reset-password`, `revoke-sessions`, `impersonate`, delete), `organizations` (+ `plan`, `suspend`, `activate`, members `role`, delete), `servers`, `subscriptions`, `plans` (CRUD), `settings`, `audit-logs`, `idempotency/stats|records`.
-- `/api/team`: `GET /members`, `POST /invite`, `PUT /members/:userId/role`, `DELETE /members/:userId`, `GET /audit-logs`.
+- `/api/team`: `GET /members`, `POST /invite`, `PUT /members/:userId/role`, `DELETE /members/:userId`, `GET /members/:userId/access` (servers and projects shared with a member), `PUT /members/:userId/servers/:serverId` `{ role: 'manager'\|'viewer'\|null }` (every project on that server), `GET /audit-logs`. Members other than owners/admins only get servers shared with them, whole or through a project; any other server answers `404 SERVER_NOT_FOUND`.
 - `/api/billing`: `GET /summary`, `GET /plans`, `POST /checkout`, `POST /cancel`, `POST /webhook`.

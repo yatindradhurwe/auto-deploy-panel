@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { Users, UserPlus, Shield, Trash2, Mail, Check, Zap, AlertCircle } from 'lucide-react'
 import { useAuth } from '../store/AuthContext'
+import MemberAccessModal from './MemberAccessModal'
 
 export default function TeamManager({ apiBaseUrl = '' }) {
   const { token: jwtToken } = useAuth()
@@ -8,6 +9,8 @@ export default function TeamManager({ apiBaseUrl = '' }) {
   const [loading, setLoading] = useState(true)
   const [showInviteModal, setShowInviteModal] = useState(false)
   const [inviteForm, setInviteForm] = useState({ email: '', role: 'DEVELOPER' })
+  const [canManage, setCanManage] = useState(false) // organization owner or admin
+  const [accessMember, setAccessMember] = useState(null)
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
   const [newMemberLogin, setNewMemberLogin] = useState(null) // one-time sign-in details for a brand-new teammate
@@ -21,6 +24,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
       })
       const data = await res.json()
       if (data.members) setMembers(data.members)
+      setCanManage(!!data.canManage)
     } catch (err) {
       console.error('Failed to fetch team members:', err)
     } finally {
@@ -52,6 +56,8 @@ export default function TeamManager({ apiBaseUrl = '' }) {
       setSuccessMsg(data.message)
       setNewMemberLogin(data.tempPassword ? { email: inviteForm.email.trim().toLowerCase(), tempPassword: data.tempPassword } : null)
       setShowInviteModal(false)
+      // Developers and viewers see nothing until a server or project is shared with them
+      if (inviteForm.role !== 'ADMIN' && data.member) setAccessMember({ userId: data.member.userId, fullName: inviteForm.email.trim(), email: inviteForm.email.trim() })
       setInviteForm({ email: '', role: 'DEVELOPER' })
       fetchMembers()
     } catch (err) {
@@ -103,13 +109,13 @@ export default function TeamManager({ apiBaseUrl = '' }) {
           <p className="text-xs text-slate-400 mt-1">Manage team access, permissions, and roles within your Organization</p>
         </div>
 
-        <button
+        {canManage && <button
           onClick={() => setShowInviteModal(true)}
           className="px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-onaccent font-bold text-xs rounded-xl shadow-lg shadow-cyan-500/20 flex items-center space-x-2 transition"
         >
           <UserPlus className="w-4 h-4" />
           <span>Invite Member</span>
-        </button>
+        </button>}
       </div>
 
       {successMsg && (
@@ -124,7 +130,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
           <div className="font-mono break-all">Login: {window.location.origin}/login</div>
           <div className="font-mono break-all">Email: {newMemberLogin.email}</div>
           <div className="font-mono break-all">Temporary password: {newMemberLogin.tempPassword}</div>
-          <div className="text-amber-200/80">They should change it from My Profile after signing in. To give them a specific project, use Share on the project card.</div>
+          <div className="text-amber-200/80">They should change it from My Profile after signing in. Use Access in the list below to choose the servers and projects they can see.</div>
           <button onClick={() => { navigator.clipboard?.writeText(`${window.location.origin}/login\n${newMemberLogin.email}\n${newMemberLogin.tempPassword}`) }} className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 font-bold cursor-pointer">Copy</button>
           <button onClick={() => setNewMemberLogin(null)} className="ml-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold cursor-pointer">Done</button>
         </div>
@@ -132,26 +138,27 @@ export default function TeamManager({ apiBaseUrl = '' }) {
 
       {/* Members Table */}
       <div className="bg-slate-900/80 border border-slate-800 rounded-3xl overflow-x-auto shadow-2xl backdrop-blur-xl">
-        <table className="w-full min-w-[640px] text-left border-collapse">
+        <table className="w-full min-w-[760px] text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-800 bg-slate-950/60 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
               <th className="py-4 px-6">Member</th>
               <th className="py-4 px-6">Email</th>
               <th className="py-4 px-6">Role</th>
+              {canManage && <th className="py-4 px-6">Can see</th>}
               <th className="py-4 px-6">Joined Date</th>
-              <th className="py-4 px-6 text-right">Actions</th>
+              {canManage && <th className="py-4 px-6 text-right">Actions</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60 text-xs text-slate-200">
             {loading ? (
               <tr>
-                <td colSpan="5" className="py-8 text-center text-slate-400 font-mono">
+                <td colSpan="6" className="py-8 text-center text-slate-400 font-mono">
                   Loading team members...
                 </td>
               </tr>
             ) : members.length === 0 ? (
               <tr>
-                <td colSpan="5" className="py-8 text-center text-slate-400">
+                <td colSpan="6" className="py-8 text-center text-slate-400">
                   No team members found. Invite your first team member!
                 </td>
               </tr>
@@ -168,6 +175,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
                   <td className="py-4 px-6">
                     <select
                       value={m.role}
+                      disabled={!canManage}
                       onChange={(e) => handleRoleChange(m.userId, e.target.value)}
                       className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-cyan-300 font-semibold focus:outline-none focus:border-cyan-500"
                     >
@@ -177,10 +185,22 @@ export default function TeamManager({ apiBaseUrl = '' }) {
                       <option value="VIEWER">VIEWER</option>
                     </select>
                   </td>
+                  {canManage && (
+                    <td className="py-4 px-6">
+                      {m.access?.fullAccess ? <span className="text-slate-400">All servers and projects</span> : (
+                        <button onClick={() => setAccessMember(m)} title="Choose the servers and projects this member can see" className="text-left max-w-[260px] cursor-pointer group">
+                          <span className={`block truncate ${m.access?.servers.length || m.access?.projects.length ? 'text-slate-200' : 'text-amber-300'}`}>
+                            {[m.access?.servers.length ? `${m.access.servers.length === 1 ? 'Server' : 'Servers'}: ${m.access.servers.join(', ')}` : '', m.access?.projects.length ? `${m.access.projects.length === 1 ? 'Project' : 'Projects'}: ${m.access.projects.join(', ')}` : ''].filter(Boolean).join(' · ') || 'Nothing shared yet'}
+                          </span>
+                          <span className="text-cyan-400 font-semibold group-hover:underline">Manage access</span>
+                        </button>
+                      )}
+                    </td>
+                  )}
                   <td className="py-4 px-6 text-slate-400 font-mono text-[11px]">
                     {new Date(m.joinedAt).toLocaleDateString()}
                   </td>
-                  <td className="py-4 px-6 text-right">
+                  {canManage && <td className="py-4 px-6 text-right">
                     <button
                       onClick={() => handleRemoveMember(m.userId)}
                       className="p-1.5 hover:bg-rose-500/10 text-slate-400 hover:text-rose-400 rounded-lg transition"
@@ -188,13 +208,15 @@ export default function TeamManager({ apiBaseUrl = '' }) {
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
-                  </td>
+                  </td>}
                 </tr>
               ))
             )}
           </tbody>
         </table>
       </div>
+
+      <MemberAccessModal member={accessMember} onClose={() => { setAccessMember(null); fetchMembers() }} />
 
       {/* Invite Member Modal */}
       {showInviteModal && (
@@ -230,8 +252,8 @@ export default function TeamManager({ apiBaseUrl = '' }) {
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-cyan-500"
                 >
                   <option value="ADMIN">ADMIN - Full Workspace Control</option>
-                  <option value="DEVELOPER">DEVELOPER - Only projects shared with them</option>
-                  <option value="VIEWER">VIEWER - Only projects shared with them</option>
+                  <option value="DEVELOPER">DEVELOPER - Only servers and projects shared with them</option>
+                  <option value="VIEWER">VIEWER - Only servers and projects shared with them</option>
                 </select>
               </div>
 

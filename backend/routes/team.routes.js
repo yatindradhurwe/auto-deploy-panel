@@ -14,7 +14,7 @@ import {
 } from '../services/db.service.js'
 import { checkEntitlement } from '../services/subscription.service.js'
 import { generateTempPassword } from '../services/admin.service.js'
-import { removeSharesForMember } from '../services/project-access.service.js'
+import { removeSharesForMember, memberAccess, setServerShare, isOrgAdmin } from '../services/project-access.service.js'
 
 const INVITE_ROLES = ['ADMIN', 'DEVELOPER', 'VIEWER']
 
@@ -26,7 +26,14 @@ const router = express.Router()
 router.get('/members', authenticateToken, requireTenant, (req, res) => {
   try {
     const members = getOrganizationMembers(req.tenant.organizationId)
-    res.json({ members })
+    if (!isOrgAdmin(req)) return res.json({ members, canManage: false })
+    // What each member can reach, summarised for the list
+    const withAccess = members.map(m => {
+      const { fullAccess, servers } = memberAccess(req, m.userId)
+      const whole = servers.filter(s => s.role)
+      return { ...m, access: { fullAccess, servers: whole.map(s => s.name), projects: servers.filter(s => !s.role).flatMap(s => s.projects.map(p => p.projectName)) } }
+    })
+    res.json({ members: withAccess, canManage: true })
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -90,6 +97,37 @@ router.post('/invite', authenticateToken, requireTenant, requireRole(['OWNER', '
     })
   } catch (err) {
     res.status(500).json({ error: err.message })
+  }
+})
+
+/**
+ * GET /api/team/members/:userId/access → { fullAccess, servers: [{ id, name, shareable, role, projects }] }
+ * PUT /api/team/members/:userId/servers/:serverId { role: 'manager' | 'viewer' | null } — every project on that server.
+ * Single projects are shared through /api/projects/shares.
+ */
+router.get('/members/:userId/access', authenticateToken, requireTenant, (req, res) => {
+  try {
+    res.json({ success: true, ...memberAccess(req, req.params.userId) })
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message })
+  }
+})
+
+router.put('/members/:userId/servers/:serverId', authenticateToken, requireTenant, (req, res) => {
+  try {
+    const role = req.body?.role || null
+    const { member, server } = setServerShare(req, req.params.userId, req.params.serverId, role)
+    recordAuditLog({
+      organizationId: req.tenant.organizationId,
+      userId: req.user.id,
+      action: role ? 'SERVER_SHARED' : 'SERVER_SHARE_REVOKED',
+      resourceType: 'server',
+      resourceId: server.id,
+      details: { member: member.email, server: server.name, role }
+    })
+    res.json({ success: true })
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message })
   }
 })
 
