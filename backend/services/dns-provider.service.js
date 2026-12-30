@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import dns from 'dns'
 import { fileURLToPath } from 'url'
 
 /**
@@ -20,6 +21,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const FILE = process.env.AUTODEPLOY_DNS_PROVIDERS_PATH || path.resolve(__dirname, '../data/dns-providers.json')
 const TIMEOUT = 20000
 const TTL = 3600
+const ZONES_MAX_AGE = 10 * 60 * 1000 // the domain list is re-read when older than this
 
 const httpError = (status, message) => Object.assign(new Error(message), { status })
 
@@ -69,9 +71,9 @@ export async function connect(orgId, { provider, token }, userId) {
   if (token.length < 20 || /\s/.test(token)) throw httpError(400, 'Paste the full API token.')
   const api = adapter(provider, token)
   const zones = await api.listZones() // proves the token works
-  if (!zones.length) throw httpError(400, `The token works, but no domains were found in this ${PROVIDERS[provider].label} account.`)
+  if (!zones.length) throw httpError(400, `The token works, but no active domains were found in this ${PROVIDERS[provider].label} account.`)
   const all = readAll()
-  all[orgKey(orgId)] = { provider, token, zones, connectedAt: new Date().toISOString(), connectedBy: userId }
+  all[orgKey(orgId)] = { provider, token, zones, zonesAt: new Date().toISOString(), connectedAt: new Date().toISOString(), connectedBy: userId }
   writeAll(all)
   return publicConnection(orgId)
 }
@@ -107,12 +109,24 @@ async function request(url, { method = 'GET', token, body } = {}) {
   const text = await res.text()
   let data = null
   try { data = text ? JSON.parse(text) : null } catch { /* not JSON */ }
-  if (res.status === 401 || res.status === 403) throw httpError(400, 'The DNS provider rejected the API token. Check it has DNS access and has not expired.')
+  if (res.status === 401 || res.status === 403) throw Object.assign(httpError(400, 'The DNS provider rejected the API token. Check it has DNS access and has not expired.'), { upstream: res.status })
   if (!res.ok) {
     const msg = data?.message || data?.errors?.[0]?.message || data?.error || text.slice(0, 200)
-    throw httpError(502, `DNS provider error ${res.status}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`)
+    throw Object.assign(httpError(502, `DNS provider error ${res.status}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`), { upstream: res.status })
   }
   return data
+}
+
+const publicDns = new dns.promises.Resolver({ timeout: 4000, tries: 2 })
+publicDns.setServers(['1.1.1.1', '8.8.8.8'])
+
+/** False only when public DNS says the domain does not exist (lapsed, never registered); a failed lookup proves nothing. */
+async function existsPublicly(domain) {
+  try {
+    return (await publicDns.resolveNs(domain)).length > 0
+  } catch (e) {
+    return !['ENOTFOUND', 'ENODATA'].includes(e.code)
+  }
 }
 
 const stripDot = (s) => String(s || '').replace(/\.$/, '')
@@ -122,7 +136,18 @@ function hostinger(token) {
   return {
     async listZones() {
       const list = await request(`${base}/domains/v1/portfolio`, { token })
-      return (Array.isArray(list) ? list : []).filter(d => d.domain && d.status === 'active').map(d => d.domain.toLowerCase())
+      const active = (Array.isArray(list) ? list : [])
+        .filter(d => d.domain && d.status === 'active' && !(d.expires_at && new Date(d.expires_at) < new Date()))
+        .map(d => d.domain.toLowerCase())
+      // Hostinger keeps listing lapsed domains as active, and some whose DNS this account can't edit
+      const usable = await Promise.all(active.map(async domain => {
+        const [exists, editable] = await Promise.all([
+          existsPublicly(domain),
+          request(`${base}/dns/v1/zones/${encodeURIComponent(domain)}`, { token }).then(() => true, e => ![401, 403, 404].includes(e.upstream))
+        ])
+        return exists && editable
+      }))
+      return active.filter((_, i) => usable[i])
     },
     async getRecords(zone) {
       const list = await request(`${base}/dns/v1/zones/${encodeURIComponent(zone)}`, { token })
@@ -231,8 +256,21 @@ export async function listZones(orgId, { refresh = false } = {}) {
   if (!conn) return []
   if (!refresh) return conn.zones || []
   const zones = await adapter(conn.provider, conn.token).listZones()
-  const all = readAll(); if (all[orgKey(orgId)]) { all[orgKey(orgId)].zones = zones; writeAll(all) }
+  const all = readAll(); if (all[orgKey(orgId)]) { Object.assign(all[orgKey(orgId)], { zones, zonesAt: new Date().toISOString() }); writeAll(all) }
   return zones
+}
+
+const refreshing = new Map()
+
+/** publicConnection with a recent domain list. When the provider can't be reached, the saved list is used. */
+export async function currentConnection(orgId) {
+  const conn = getConnection(orgId)
+  if (conn && !(Date.now() - new Date(conn.zonesAt || 0).getTime() < ZONES_MAX_AGE)) {
+    const key = orgKey(orgId)
+    if (!refreshing.has(key)) refreshing.set(key, listZones(orgId, { refresh: true }).finally(() => refreshing.delete(key)))
+    await refreshing.get(key).catch(e => console.warn('[DNS PROVIDER] Domain list not refreshed:', e.message))
+  }
+  return publicConnection(orgId)
 }
 
 /** { conn, api, zone, name } for a domain in the connected account; throws when it isn't there. */

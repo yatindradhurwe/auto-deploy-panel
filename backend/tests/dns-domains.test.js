@@ -1,0 +1,46 @@
+import assert from 'assert'
+import dns from 'dns'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+
+// Only domains that work are offered. Fake provider API and DNS; throwaway settings file.
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'autodeploy-dns-test-'))
+process.env.AUTODEPLOY_DNS_PROVIDERS_PATH = path.join(TMP, 'dns.json')
+process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }))
+
+const dnsAnswers = { 'lapsed.in': 'ENOTFOUND', 'slow.com': 'ETIMEOUT' }
+dns.promises.Resolver.prototype.resolveNs = async (d) => { if (dnsAnswers[d]) throw Object.assign(new Error(d), { code: dnsAnswers[d] }); return ['ns1.example.net'] }
+let portfolio = [], down = false, listed = 0
+const zoneStatus = { 'foreign.in': 403, 'busy.com': 429 }
+globalThis.fetch = async (url) => {
+  if (down) throw new Error('offline')
+  if (url.endsWith('/portfolio')) { listed++; return new Response(JSON.stringify(portfolio)) }
+  return new Response('[]', { status: zoneStatus[url.split('/').pop()] || 200 })
+}
+const p = await import('../services/dns-provider.service.js')
+const test = async (name, fn) => { await fn(); console.log(`ok - ${name}`) }
+const row = (domain, status = 'active', expires_at = '2999-01-01T00:00:00Z') => ({ domain, status, expires_at })
+const age = () => { const f = process.env.AUTODEPLOY_DNS_PROVIDERS_PATH; const all = JSON.parse(fs.readFileSync(f)); delete all.o.zonesAt; fs.writeFileSync(f, JSON.stringify(all)) }
+
+await test('lapsed, expired, inactive and foreign domains are left out; a failed check is not proof', async () => {
+  portfolio = [row('lapsed.in', 'active', null), row('Good.com'), row('old.com', 'active', '2020-01-01T00:00:00Z'), row('off.com', 'expired'), row('foreign.in'), row('slow.com'), row('busy.com')]
+  const c = await p.connect('o', { provider: 'hostinger', token: 'x'.repeat(30) }, 'u')
+  assert.deepStrictEqual(c.zones, ['good.com', 'slow.com', 'busy.com'])
+})
+
+await test('the list refreshes by itself when it is old, and survives an outage', async () => {
+  portfolio.push(row('new.com'))
+  listed = 0
+  assert.ok(!(await p.currentConnection('o')).zones.includes('new.com'))
+  assert.strictEqual(listed, 0, 'a recent list is not read again')
+  age()
+  const [a, b] = await Promise.all([p.currentConnection('o'), p.currentConnection('o')])
+  assert.ok(a.zones.includes('new.com') && b.zones.includes('new.com'))
+  assert.strictEqual(listed, 1, 'one read for simultaneous requests')
+  age(); down = true
+  assert.ok((await p.currentConnection('o')).zones.includes('new.com'))
+  assert.strictEqual((await p.currentConnection('nobody')).connected, false)
+})
+
+process.exit(0)

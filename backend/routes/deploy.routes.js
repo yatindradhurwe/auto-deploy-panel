@@ -385,7 +385,7 @@ const dnsHandler = (fn) => async (req, res) => {
   }
 }
 
-router.get('/dns', dnsHandler(async (req, orgId) => ({ connection: dnsProvider.publicConnection(orgId) })))
+router.get('/dns', dnsHandler(async (req, orgId) => ({ connection: await dnsProvider.currentConnection(orgId) })))
 
 router.post('/dns/connect', dnsHandler(async (req, orgId) => {
   const connection = await dnsProvider.connect(orgId, req.body || {}, req.user?.id)
