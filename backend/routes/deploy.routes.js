@@ -86,7 +86,7 @@ router.post('/uploads/:id/complete', async (req, res) => {
 
 /**
  * POST /api/deploy/migration-check { sourceUrl, includeAuth?, includeStorage?, storage?: { url, key } }
- * Before a "Migrate existing database" deploy: logs in to the source database from the selected
+ * Before a "Migrate external database" deploy: logs in to the source database from the selected
  * server and lists the Supabase Storage buckets, so the wizard can show what will be copied.
  */
 router.post('/migration-check', async (req, res) => {

@@ -1,5 +1,6 @@
 import { q, GIT_AS_OWNER } from './host.service.js'
-import { loadEnv } from './deploy-pipeline.service.js'
+import { otherDatabaseUsers } from './database.service.js'
+import { loadEnv, NO_MIGRATIONS_FILE } from './deploy-pipeline.service.js'
 import { rewriteBuildScript, removeStackScript } from './supabase-stack.service.js'
 
 /**
@@ -117,12 +118,14 @@ elif [ -f frontend/package.json ]; then (cd frontend && npm_install && npm run b
 if [ ! -f pnpm-workspace.yaml ] && [ ! -f pnpm-lock.yaml ] && [ -f backend/package.json ]; then (cd backend && npm_install && if has_build; then npm run build; fi); fi
 if [ -f package.json ] && [ ! -f pnpm-workspace.yaml ] && [ ! -f pnpm-lock.yaml ] && [ ! -f frontend/package.json ] && [ ! -f backend/package.json ]; then npm_install; if has_build; then npm run build; fi; fi
 if [ -f composer.json ]; then COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction; fi
-if [ -f artisan ]; then php artisan migrate --force || true; php artisan config:cache || true; fi
+# Apps on a shared database can be deployed with migrations off
+MIGRATE=1; if [ -f ${NO_MIGRATIONS_FILE} ]; then MIGRATE=0; echo "Database migrations are off for this app"; fi
+if [ -f artisan ]; then [ $MIGRATE = 0 ] || php artisan migrate --force || true; php artisan config:cache || true; fi
 # Python apps at the root or in a backend/workspace folder: refresh dependencies and apply Alembic migrations
 for d in . backend server api services/*; do
   [ -x "$d/venv/bin/pip" ] || continue
   if [ -f "$d/requirements.txt" ]; then (cd "$d" && venv/bin/pip install -r requirements.txt); fi
-  if [ -f "$d/alembic.ini" ]; then (cd "$d" && ${loadEnv}; venv/bin/alembic upgrade head) || echo "Migrations reported an error (see above)"; fi
+  if [ $MIGRATE = 1 ] && [ -f "$d/alembic.ini" ]; then (cd "$d" && ${loadEnv}; venv/bin/alembic upgrade head) || echo "Migrations reported an error (see above)"; fi
 done
 ${MONO}if [ $IS_MONO = 1 ]; then
   for d in apps/*/; do
@@ -140,7 +143,7 @@ ${MONO}if [ $IS_MONO = 1 ]; then
         .venv/bin/python -m pip --version >/dev/null 2>&1 || .venv/bin/python -m ensurepip
         .venv/bin/python -m pip install -q --disable-pip-version-check -r requirements.txt
       fi
-      if [ -f alembic.ini ]; then ${loadEnv}; .venv/bin/alembic upgrade head; fi)
+      if [ $MIGRATE = 1 ] && [ -f alembic.ini ]; then ${loadEnv}; .venv/bin/alembic upgrade head; fi)
   done
 fi
 # Apps migrated from Supabase: the new build points at the app's own Supabase services again
@@ -181,6 +184,7 @@ export async function deleteProject(host, opts) {
   const dbName = String(opts.dbName || '').trim()
   if (dbName && !/^[A-Za-z0-9_]{1,63}$/.test(dbName)) throw httpError(400, 'Invalid database name.')
 
+  let note = ''
   const lines = ['echo "=== Deleting ' + (appName || domain || dir).replace(/"/g, '') + ' ==="']
   if (opts.deletePm2 !== false && appName) {
     lines.push(`echo "Removing PM2 process ${appName}"`, `pm2 delete ${q(appName)} 2>&1 || true`, 'pm2 save >/dev/null 2>&1 || true')
@@ -193,9 +197,18 @@ export async function deleteProject(host, opts) {
       'nginx -t 2>&1 && systemctl reload nginx 2>&1 || true')
   }
   if (opts.deleteDb !== false && dbName && !['postgres', 'mysql', 'sys', 'information_schema', 'performance_schema'].includes(dbName)) {
-    lines.push(`echo "Dropping database ${dbName} (if it exists)"`,
-      `runuser -u postgres -- dropdb --if-exists ${q(dbName)} 2>&1 || true`,
-      `mysql -e ${q(`DROP DATABASE IF EXISTS \`${dbName}\``)} 2>&1 || true`)
+    // Microservices can share one database: it stays while another project uses it, or when that can't be checked
+    const users = await otherDatabaseUsers(host, dbName, { projectPath: dir, appName, registered: opts.registered }).catch(() => null)
+    if (!users) {
+      note = ` Database ${dbName} was kept: could not check whether other projects use it.`
+    } else if (users.length) {
+      note = ` Database ${dbName} was kept because ${users.join(', ')} also use${users.length === 1 ? 's' : ''} it.`
+    } else {
+      lines.push(`echo "Dropping database ${dbName} (if it exists)"`,
+        `runuser -u postgres -- dropdb --if-exists ${q(dbName)} 2>&1 || true`,
+        `mysql -e ${q(`DROP DATABASE IF EXISTS \`${dbName}\``)} 2>&1 || true`)
+    }
+    if (note) lines.push(`echo ${q(note.trim())}`)
   }
   if (opts.deleteFiles !== false && dir) {
     const isPanel = /\/auto-deploy-panel$/.test(dir)
@@ -207,5 +220,5 @@ export async function deleteProject(host, opts) {
   }
   lines.push('echo "=== Done ==="')
   const r = await host.exec(lines.join('\n'), { timeout: 300000 })
-  return { message: `Deleted ${appName || domain || dir}${host.isLocal ? '' : ` on ${host.label}`}.`, output: r.stdout + r.stderr }
+  return { message: `Deleted ${appName || domain || dir}${host.isLocal ? '' : ` on ${host.label}`}.${note}`, output: r.stdout + r.stderr }
 }

@@ -597,7 +597,7 @@ router.post('/git/pull-and-update', withHost(async (req, res, host) => {
  */
 router.post('/projects/delete', withHost(async (req, res, host) => {
   const { appName, projectPath, domain, dbName, deletePm2 = true, deleteFiles = true, deleteNginx = true, deleteDb = true } = req.body
-  const result = await deleteProject(host, { appName, projectPath, domain, dbName, deletePm2, deleteFiles, deleteNginx, deleteDb })
+  const result = await deleteProject(host, { appName, projectPath, domain, dbName, deletePm2, deleteFiles, deleteNginx, deleteDb, registered: registeredProjectsFor(req.tenant?.server || null, req.tenant?.organizationId, isSuperAdminUser(req)) })
   purgeProjectAndRelatedResources(appName, projectPath, domain)
   await mail.syncMailConfig().catch(e => console.error('[MAIL SYNC]', e.message))
   res.json({ success: true, message: result.message, output: result.output })

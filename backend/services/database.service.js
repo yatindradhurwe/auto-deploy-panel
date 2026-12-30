@@ -35,6 +35,7 @@ const MAX_CELL_LENGTH = 2000
 const MAX_QUERY_ROWS = 1000
 const CACHE_TTL_MS = 60 * 1000
 
+const NAME_MATCH = 'matched by name'
 const discoveryCache = new Map() // host id -> { at, result, entries }
 
 // ---------------------------------------------------------------------------------------------
@@ -120,7 +121,8 @@ function connectionsFromEnv(env, envDir) {
         port: Number(u.port) || DEFAULT_PORTS[engine],
         user: decodeURIComponent(u.username || ''),
         password: decodeURIComponent(u.password || ''),
-        database: decodeURIComponent(u.pathname.replace(/^\//, '').split('/')[0] || '')
+        database: decodeURIComponent(u.pathname.replace(/^\//, '').split('/')[0] || ''),
+        rawUrl: value
       }
       if (engine === 'mongodb') {
         spec.uri = value
@@ -499,7 +501,7 @@ export async function discoverDatabases(host, { force = false, registered = [] }
     for (const p of projects) {
       const candidates = [normName(p.name), normName(path.basename(p.path))].filter(n => n.length >= 4)
       if (candidates.some(n => dbNorm.startsWith(n) || n.startsWith(dbNorm) && dbNorm.length >= 4)) {
-        entry.projects.push({ name: p.name, path: p.path, source: 'matched by name', pm2: (p.pm2Processes || []).map(x => x.name) })
+        entry.projects.push({ name: p.name, path: p.path, source: NAME_MATCH, pm2: (p.pm2Processes || []).map(x => x.name) })
       }
     }
   }
@@ -1426,6 +1428,105 @@ export async function createDatabase(host, { engine = 'mysql', name, user, passw
   }
 }
 
+const SHAREABLE_ENGINES = ['postgresql', 'mysql', 'mongodb']
+
+/** Connection URL of a shared database: driver-specific schemes and Prisma's default schema are dropped, so apps in any language accept it. */
+function sharedUrl(entry, user, password) {
+  if (entry.engine === 'mongodb') return mongoUri(entry)
+  const u = new URL(entry.rawUrl ? entry.rawUrl.replace(/^[a-z0-9+]+:/i, `${entry.engine}:`) : `${entry.engine}://${entry.host || '127.0.0.1'}:${entry.port}/${encodeURIComponent(entry.database)}`)
+  if (u.searchParams.get('schema') === 'public') u.searchParams.delete('schema')
+  u.username = encodeURIComponent(user)
+  u.password = encodeURIComponent(password)
+  return u.toString()
+}
+
+/**
+ * Login for another app to share a database already on the server (or one its projects use elsewhere).
+ * The login the current apps use is shared as it is, never changed. When there is none that works, or
+ * it is a system account such as root, the new app gets its own user (`user`/`password`) with access.
+ */
+export async function shareDatabase(host, connectionId, { user, password, adminUser, adminPassword }) {
+  const entry = await getEntry(host, connectionId)
+  const { engine, database } = entry
+  if (!SHAREABLE_ENGINES.includes(engine)) throw httpErr(400, 'Only PostgreSQL, MySQL and MongoDB databases can be shared between apps.')
+  if ((SYSTEM_DATABASES[engine] || []).includes(database) && isLocalHost(entry.host)) throw httpErr(400, `"${database}" is a system database.`)
+  const local = isLocalHost(entry.host)
+  const isEmpty = async () => {
+    try { return (await listTables(host, connectionId)).length === 0 } catch { return false } // unknown: treat as in use
+  }
+  const result = async (login) => ({
+    engine, name: database, host: entry.host || '127.0.0.1', port: entry.port, ...login,
+    url: sharedUrl(entry, login.user, login.password),
+    empty: engine !== 'mongodb' && await isEmpty(),
+    usedBy: entry.projects.filter(p => p.source !== NAME_MATCH).map(p => p.name)
+  })
+  if (engine === 'mongodb') return result({ user: entry.user || null, password: entry.password || null, created: false })
+
+  const appUser = (entry.peer ? entry.appUser : entry.user) || ''
+  const appPassword = (entry.peer ? entry.appPassword : entry.password) || ''
+  let loginError = ''
+  if (appUser && !(local && RESERVED_DB_USERS.has(appUser.toLowerCase()))) {
+    const probe = { ...entry, peer: false, useAdmin: false, adminCmd: null, user: appUser, password: appPassword }
+    try {
+      await (engine === 'mysql' ? mysqlCli(probe, 'SELECT 1') : psql(probe, 'SELECT 1'))
+      return await result({ user: appUser, password: appPassword, created: false })
+    } catch (e) { loginError = e.message }
+  }
+  if (!local) throw httpErr(400, `Could not log in to ${database} on ${entry.host}${loginError ? `: ${loginError.split('\n')[0]}` : '.'}`)
+
+  if (!DB_USER_RE.test(user) || RESERVED_DB_USERS.has(user.toLowerCase())) throw httpErr(400, 'Invalid database user.')
+  checkDbPassword(password)
+  if (engine === 'mysql') {
+    const admin = await findMysqlAdmin(async (s) => { const r = await host.exec(s, { timeout: 30000 }); return `${r.stdout}${r.stderr}` }, { adminUser, adminPassword })
+    if (!admin.cmd) throw httpErr(400, `No working app login is known for ${database}, and creating one needs a MySQL admin login${admin.enteredError ? ` (${admin.enteredError})` : ''}. Enter it under "MySQL admin login" in the Database step.`)
+    await mysqlAdminSql(host, admin.cmd, ['localhost', '127.0.0.1'].map(h => `CREATE USER IF NOT EXISTS '${user}'@'${h}' IDENTIFIED BY '${password}';
+ALTER USER '${user}'@'${h}' IDENTIFIED BY '${password}';
+GRANT ALL PRIVILEGES ON ${myIdent(database)}.* TO '${user}'@'${h}';`).join('\n') + '\nFLUSH PRIVILEGES;', [password, adminPassword])
+  } else {
+    if (!await hasPgPeer(host)) throw httpErr(400, `No working login is known for ${database}, and a new one can only be created on this server's own PostgreSQL.`)
+    const peer = { _exec: host, peer: true, database }
+    const exists = (await psql(peer, `SELECT 1 FROM pg_roles WHERE rolname = ${pgLit(user)}`)).trim() === '1'
+    await psql(peer, `${exists ? 'ALTER' : 'CREATE'} ROLE ${pgIdent(user)} WITH LOGIN PASSWORD ${pgLit(password)}`)
+    await psql(peer, shareGrantsSql(user))
+  }
+  const shared = await result({ user, password, created: true })
+  discoveryCache.delete(host.id)
+  return shared
+}
+
+/**
+ * Full access for a second PostgreSQL user on the current database: everything that exists, what the
+ * owner creates later, and (for the owner) what the new user creates. Membership in the owner role
+ * lets it alter tables too; a superuser owner is never handed over.
+ */
+export const shareGrantsSql = (user) => `DO $share$
+DECLARE u text := ${pgLit(user)}; o text; super boolean; s text;
+BEGIN
+  SELECT r.rolname, r.rolsuper INTO o, super FROM pg_database d JOIN pg_roles r ON r.oid = d.datdba WHERE d.datname = current_database();
+  IF o = u THEN RETURN; END IF;
+  EXECUTE format('GRANT ALL ON DATABASE %I TO %I', current_database(), u);
+  FOR s IN SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema' LOOP
+    EXECUTE format('GRANT ALL ON SCHEMA %I TO %I', s, u);
+    EXECUTE format('GRANT ALL ON ALL TABLES IN SCHEMA %I TO %I', s, u);
+    EXECUTE format('GRANT ALL ON ALL SEQUENCES IN SCHEMA %I TO %I', s, u);
+  END LOOP;
+  EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I GRANT ALL ON TABLES TO %I', o, u);
+  EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I GRANT ALL ON SEQUENCES TO %I', o, u);
+  IF NOT super THEN
+    EXECUTE format('GRANT %I TO %I', o, u);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I GRANT ALL ON TABLES TO %I', u, o);
+    EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE %I GRANT ALL ON SEQUENCES TO %I', u, o);
+  END IF;
+END $share$`
+
+/** Names of the projects other than this one whose settings use a database of this server with this name. */
+export async function otherDatabaseUsers(host, database, { projectPath, appName, registered = [] } = {}) {
+  await discoverDatabases(host, { force: true, registered })
+  const entries = [...discoveryCache.get(host.id).entries.values()].filter(e => e.database === database && ['postgresql', 'mysql'].includes(e.engine) && isLocalHost(e.host))
+  const own = (p) => (projectPath ? p.path === projectPath || p.path.startsWith(`${projectPath}/`) : p.name === appName)
+  return [...new Set(entries.flatMap(e => e.projects).filter(p => p.source !== NAME_MATCH && !own(p)).map(p => p.name))]
+}
+
 /**
  * Deletes a SQLite file, drops a MongoDB database or flushes a Redis logical database, after a
  * backup: an SQL dump for SQLite, a mongodump archive for MongoDB and an RDB snapshot of the whole
@@ -1843,7 +1944,7 @@ export async function inspectExternalPostgres(host, url, { includeAuth = true, i
 
 /**
  * Copies the external PostgreSQL database at `url` (Supabase, Neon, RDS, …) into a new database
- * on this server. Used by the deployment wizard's "Migrate existing database".
+ * on this server. Used by the deployment wizard's "Migrate external database".
  */
 export async function migrateExternalPostgres(host, url, opts) {
   const source = parsePgUrl(url)

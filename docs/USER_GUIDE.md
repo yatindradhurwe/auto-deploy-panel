@@ -46,7 +46,7 @@ Everything runs on the server the project lives on (shown in the studio header).
 | **Git** | Status, pull, commit & push, history, roll back to a commit, pull-and-update (pull, install, build, reload). |
 | **Settings** | Project settings, domain/SSL, delete project. |
 
-Deleting a project can remove its PM2 process, nginx site, database and files; the panel's own folder and system folders are always protected.
+Deleting a project can remove its PM2 process, nginx site, database and files; the panel's own folder and system folders are always protected, and a database that another project's settings use is kept.
 
 ## Native mobile app
 Studio → **Settings → Mobile app → Native app (React Native)** turns the project's website into Android and iOS store apps (owners and admins; the project needs a domain with SSL).
@@ -84,6 +84,7 @@ Opens from **1-Click Deploy** and deploys to the **selected server** using its s
 2. **App** — the detected stack with the evidence behind it, the app name (installed in `/var/www/<name>`), the domain, and extra environment variables. **Advanced** lets you override the app type, build/start commands, output folder, app folder or port.
 3. **Database** (optional)
    - **Create new database** — PostgreSQL, MySQL/MariaDB, MongoDB or SQLite; a database and user with a random password are created.
+   - **Use existing database** — share a PostgreSQL, MySQL or MongoDB database the selected server's projects already use, e.g. one master database for several microservices. The new app gets the login the current apps use; if none works, or it is a system account such as root, it gets its own user. Existing data and logins are not changed. **Run this app's database migrations** is off by default (also for later updates): turn it on only for the service that manages the tables.
    - **Upload database file** — `.sql` / `.sql.gz` (MySQL or PostgreSQL, detected automatically), `.dump` (pg_dump custom format) or `.sqlite` / `.db`; it is imported into the new database.
    - Connection settings (`DATABASE_URL`, `DB_HOST`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `MONGODB_URI`, …) are added to the app's `.env`. If MySQL's admin login needs a password, enter it under the MySQL admin option.
 4. **Launch** — HTTPS via Let's Encrypt (requires the domain's DNS A record to point at the server), a summary, and **Deploy**.

@@ -4,7 +4,7 @@ import crypto from 'crypto'
 import { analyzeProject, manifestPaths } from './detector.service.js'
 import { getReadyUpload, validateGitUrl, withGithubToken, redactUrl } from './upload.service.js'
 import { templateDeploySource } from './template.service.js'
-import { findMysqlAdmin, checkDbPassword, RESERVED_DB_USERS, migrateExternalPostgres } from './database.service.js'
+import { findMysqlAdmin, checkDbPassword, RESERVED_DB_USERS, migrateExternalPostgres, shareDatabase } from './database.service.js'
 import { migrateSupabaseStorage, publicBucketLocations, supabaseProjectUrl } from './supabase-storage.service.js'
 import { setupSupabaseStack, normalizeAuthConfig, supabaseEnvLayer, rewriteBuildScript, REF_RE } from './supabase-stack.service.js'
 import { portReachable } from './host.service.js'
@@ -41,6 +41,9 @@ export const STAGES = [
   { id: 'ssl', label: 'Securing with HTTPS', weight: 6 },
   { id: 'verify', label: 'Checking the live site', weight: 3 }
 ]
+
+/** Marks an app that must not migrate its (shared) database. */
+export const NO_MIGRATIONS_FILE = '.autodeploy-no-migrations'
 
 const SYSTEM_PATH = 'export PATH="$PATH:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"; [ -d "$HOME/.nvm/versions/node" ] && export PATH="$PATH:$HOME/.nvm/versions/node/$(ls $HOME/.nvm/versions/node | tail -n 1)/bin"'
 const DOMAIN_RE = /^(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/
@@ -184,6 +187,17 @@ export function validateDeployConfig(body, userId, server = null) {
       if (!database.storage.key) throw httpError(400, 'Enter the Supabase service_role (secret) key to copy Storage files, or clear the project URL.')
     }
     if (dbIn.supabase?.enabled) database.supabase = validateSupabaseStack(dbIn.supabase, url, database.storage)
+  }
+  if (dbIn.mode === 'existing') {
+    // A database already on the server, shared with the apps that use it (e.g. microservices on one master database)
+    const connectionId = String(dbIn.connectionId || '')
+    if (!/^dbc_[a-f0-9]{16}$/.test(connectionId)) throw httpError(400, 'Choose the existing database this app should use.')
+    database = { mode: 'existing', connectionId, runMigrations: dbIn.runMigrations === true }
+    if (dbIn.adminUser) {
+      database.adminUser = String(dbIn.adminUser).trim()
+      if (!/^[A-Za-z0-9_.-]{1,32}$/.test(database.adminUser)) throw httpError(400, 'Invalid MySQL admin user.')
+      database.adminPassword = String(dbIn.adminPassword || '')
+    }
   }
   if (dbIn.mode === 'create' || dbIn.mode === 'import' || dbIn.mode === 'migrate') {
     const engine = dbIn.mode === 'migrate' ? 'postgresql' : dbIn.engine
@@ -405,6 +419,7 @@ export async function runDeployPipeline(cfg, emit, { host, pointDomain = null })
   let plan
   let port = cfg.port
   let dbInfo = null
+  let skipMigrations = false
   let storageInfo = null
   let stackInfo = null
   let adminInfo = null
@@ -605,7 +620,25 @@ apt-get install -y $PKGS >/dev/null 2>&1 || { apt-get update -qq >/dev/null 2>&1
     const serverDir = appDirOf(serverUnit)
 
     if (cfg.database.mode === 'none') {
+      // A redeploy that leaves the database alone keeps an earlier "don't run migrations" choice
+      skipMigrations = !!await query(`{ [ -f ${q(`${dir}/${NO_MIGRATIONS_FILE}`)} ] || [ -f ${q(`${backup}/${NO_MIGRATIONS_FILE}`)} ]; } && echo yes`)
       stage('database', 'skipped', 'No database requested')
+    } else if (cfg.database.mode === 'existing') {
+      stage('database', 'running', 'Existing database')
+      const password = randomPassword()
+      secrets.push(password)
+      const shared = await shareDatabase(host, cfg.database.connectionId, {
+        user: `${cfg.appName.replace(/-/g, '_').slice(0, 26)}_app`, password,
+        adminUser: cfg.database.adminUser, adminPassword: cfg.database.adminPassword
+      })
+      if (shared.password) secrets.push(shared.password)
+      skipMigrations = !cfg.database.runMigrations
+      // Creating tables and seeding is only for a database that has no tables yet
+      dbInfo = { ...shared, fresh: shared.empty && !skipMigrations, shared: true }
+      log(`Using the existing ${shared.engine} database ${shared.name}${shared.usedBy.length ? `, shared with ${shared.usedBy.join(', ')}` : ''}. Its data and current logins are not changed.\n`)
+      log(shared.created ? `Created the user ${shared.user} for this app.\n` : 'This app uses the same login as the current apps.\n')
+      if (skipMigrations) log('Database migrations are off for this app, now and on later updates.\n')
+      stage('database', 'done', `${shared.engine} · ${shared.name} · existing`)
     } else {
       stage('database', 'running', cfg.database.engine)
       const engine = cfg.database.engine
@@ -705,6 +738,9 @@ FLUSH PRIVILEGES;`
       dbInfo = db
       stage('database', 'done', `${engine} · ${db.name}${db.migratedFrom ? ` · from ${db.migratedFrom.provider === 'supabase' ? 'Supabase' : db.migratedFrom.host}` : ''}`)
     }
+
+    // Project updates read this file too, so a later pull does not migrate a shared database
+    await sh(skipMigrations ? `touch ${q(`${dir}/${NO_MIGRATIONS_FILE}`)}` : `rm -f ${q(`${dir}/${NO_MIGRATIONS_FILE}`)}`, { quiet: true })
 
     // ------------------------------------------------------------------ storage
     if (!cfg.database.storage) {
@@ -891,14 +927,14 @@ ${server ? `[ -x venv/bin/${server} ] || venv/bin/pip install -q ${server}` : ''
       await sh(`
 cd ${q(dir)}
 grep -q '^APP_KEY=base64' .env || php artisan key:generate --force
-${dbInfo && cfg.database.mode === 'create' ? 'php artisan migrate --force || echo "Migrations reported an error (see above)"' : ''}
+${dbInfo && !skipMigrations && ['create', 'existing'].includes(cfg.database.mode) ? 'php artisan migrate --force || echo "Migrations reported an error (see above)"' : ''}
 php artisan storage:link 2>/dev/null || true
 php artisan config:cache && php artisan route:cache || true
 [ -f package.json ] && grep -q '"build"' package.json && npm run build || true
 chown -R www-data:www-data storage bootstrap/cache`)
       built = true
     } else if (isPython(serverUnit) && serverUnit.django) {
-      await sh(`cd ${q(serverDir)} && ${loadEnv}; venv/bin/python manage.py migrate --noinput || echo "Migrations reported an error (see above)"; venv/bin/python manage.py collectstatic --noinput || true`)
+      await sh(`cd ${q(serverDir)} && ${loadEnv}; ${skipMigrations ? '' : 'venv/bin/python manage.py migrate --noinput || echo "Migrations reported an error (see above)"; '}venv/bin/python manage.py collectstatic --noinput || true`)
       built = true
     } else if (plan.type === 'go') {
       await sh(`cd ${q(serverDir)} && go build -o app .`)
@@ -907,7 +943,7 @@ chown -R www-data:www-data storage bootstrap/cache`)
       await sh(`cd ${q(serverDir)} && ${plan.build}`)
       built = true
     }
-    if (isPython(serverUnit) && !serverUnit.django && await query(`[ -f ${q(`${serverDir}/alembic.ini`)} ] && echo yes`)) {
+    if (!skipMigrations && isPython(serverUnit) && !serverUnit.django && await query(`[ -f ${q(`${serverDir}/alembic.ini`)} ] && echo yes`)) {
       log('Applying database migrations (alembic upgrade head)\n')
       const r = await sh(`cd ${q(serverDir)} && ${loadEnv}; venv/bin/alembic upgrade head 2>&1`, { allowFailure: true })
       if (r.code !== 0) warnings.push('Database migrations failed (see the log). The app may not work until `alembic upgrade head` succeeds.')
@@ -936,7 +972,7 @@ chown -R www-data:www-data storage bootstrap/cache`)
     // Prisma apps: create/upgrade the tables before the app starts (they usually crash without them),
     // then run the seed script once on a fresh database (plans, settings, first admin)
     const dbUrl = envValue(serverEnv.find(([k]) => k === 'DATABASE_URL')?.[1])
-    const prismaSchema = ['node-server', 'node-ssr', 'fullstack'].includes(plan.type) && dbUrl && !PLACEHOLDER_RE.test(dbUrl) &&
+    const prismaSchema = !skipMigrations && ['node-server', 'node-ssr', 'fullstack'].includes(plan.type) && dbUrl && !PLACEHOLDER_RE.test(dbUrl) &&
       await query(`cd ${q(serverDir)} && for f in prisma/schema.prisma prisma/schema schema.prisma; do [ -e "$f" ] && echo "$f" && break; done`)
     if (prismaSchema) {
       const inEnv = (cmd) => `cd ${q(serverDir)} && ${loadEnv}; ${cmd}`
@@ -1144,7 +1180,7 @@ echo "nginx is serving ${cfg.domain}"`)
         type: plan.type,
         port,
         directory: dir,
-        database: dbInfo ? { engine: dbInfo.engine, name: dbInfo.name, user: dbInfo.user, password: dbInfo.password, url: dbInfo.url, migratedFrom: dbInfo.migratedFrom || null } : null,
+        database: dbInfo ? { engine: dbInfo.engine, name: dbInfo.name, user: dbInfo.user, password: dbInfo.password, url: dbInfo.url, migratedFrom: dbInfo.migratedFrom || null, shared: !!dbInfo.shared } : null,
         storage: storageInfo ? {
           directory: storageInfo.dir,
           files: storageInfo.files,

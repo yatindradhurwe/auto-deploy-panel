@@ -102,6 +102,8 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
   const [dbUpload, setDbUpload] = useState(null)
   const [dbAdmin, setDbAdmin] = useState({ user: '', password: '' })
   const [dbCreds, setDbCreds] = useState({ name: '', user: '', password: '' })
+  const [serverDbs, setServerDbs] = useState(null) // { busy } | { list } | { error }
+  const [sharedDb, setSharedDb] = useState({ id: '', runMigrations: false })
   const [migrate, setMigrate] = useState({
     sourceUrl: '', includeAuth: true, storageUrl: '', storageKey: '',
     // Run Supabase Auth / REST / Storage / Edge Functions for the app on the server
@@ -416,6 +418,27 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
     if (done?.engine) setDbEngine(done.engine)
   }
 
+  // Databases on the selected server another app can share (e.g. microservices on one master database)
+  const loadServerDbs = async (refresh = false) => {
+    setServerDbs({ busy: true })
+    try {
+      const res = await fetch(`${apiBaseUrl}/api/studio/databases${refresh ? '?refresh=1' : ''}`, { headers: { 'Authorization': `Bearer ${token()}`, 'X-Server-Id': activeServer?.id || '' } })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || data.success === false) throw new Error(data.error || `Request failed (${res.status})`)
+      const all = [...(data.projects || []).flatMap(p => p.databases), ...(data.unassigned || [])]
+      const list = [...new Map(all.filter(d => ['postgresql', 'mysql', 'mongodb'].includes(d.engine)).map(d => [d.id, d])).values()]
+        .sort((a, b) => a.database.localeCompare(b.database))
+      setServerDbs({ list })
+    } catch (e) {
+      setServerDbs({ error: e.message })
+    }
+  }
+  const chosenDb = serverDbs?.list?.find(d => d.id === sharedDb.id)
+  const chosenDbUsers = (chosenDb?.projects || []).filter(p => p.source !== 'matched by name').map(p => p.name)
+  // The list belongs to one server: switching servers clears the choice
+  useEffect(() => { setServerDbs(null); setSharedDb({ id: '', runMigrations: false }) }, [activeServer?.id])
+  useEffect(() => { if (step === 'database' && dbMode === 'existing' && !serverDbs) loadServerDbs() }, [step, dbMode, serverDbs])
+
   const migrateStorage = () => (migrate.storageUrl.trim() || migrate.storageKey.trim() ? { url: migrate.storageUrl.trim(), key: migrate.storageKey.trim() } : undefined)
   const supabaseSource = !!migrate.supabaseRef || /supabase\.(co|com)\b/i.test(migrate.sourceUrl)
   const runsSupabase = dbMode === 'migrate' && supabaseSource && migrate.runSupabase
@@ -440,7 +463,10 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
       port: port ? Number(port) : undefined,
       source: sourceType === 'template' ? { type: 'template', templateId: template?.id } : sourceType === 'github' || sourceType === 'vercel' ? { type: 'github', gitUrl, branch } : { type: 'upload', uploadId: upload?.uploadId },
       overrides: { ...overrides, type: overrides.type },
-      database: dbMode === 'none' ? { mode: 'none' } : dbMode === 'migrate' ? {
+      database: dbMode === 'none' ? { mode: 'none' } : dbMode === 'existing' ? {
+        mode: 'existing', connectionId: sharedDb.id, runMigrations: sharedDb.runMigrations,
+        ...(chosenDb?.engine === 'mysql' && dbAdmin.user ? { adminUser: dbAdmin.user, adminPassword: dbAdmin.password } : {})
+      } : dbMode === 'migrate' ? {
         mode: 'migrate', sourceUrl: migrate.sourceUrl.trim(), includeAuth: migrate.includeAuth, storage: migrateStorage(),
         name: dbCreds.name.trim(), user: dbCreds.user.trim(), password: dbCreds.password,
         supabase: runsSupabase ? {
@@ -525,7 +551,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
   const sourceReady = !!analysis && (sourceType === 'template' ? !!template : sourceType === 'github' || sourceType === 'vercel' ? !!gitUrl : upload?.status === 'ready')
   const dnsBlocked = domainMode === 'managed' && (!!dnsCheck?.busy || (dnsCheck?.result?.status === 'taken' && !replaceDomain))
   const appReady = /^[a-z0-9][a-z0-9-]{0,48}[a-z0-9]$/.test(appName) && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain) && !dnsBlocked
-  const dbReady = dbMode === 'import' ? dbUpload?.status === 'ready' : dbMode === 'migrate' ? /^postgres(ql)?:\/\/./i.test(migrate.sourceUrl.trim()) && !!migrate.storageUrl.trim() === !!migrate.storageKey.trim() : true
+  const dbReady = dbMode === 'import' ? dbUpload?.status === 'ready' : dbMode === 'migrate' ? /^postgres(ql)?:\/\/./i.test(migrate.sourceUrl.trim()) && !!migrate.storageUrl.trim() === !!migrate.storageKey.trim() : dbMode === 'existing' ? !!chosenDb : true
   const filteredRepos = repos.filter(r => r.full_name.toLowerCase().includes(repoQuery.toLowerCase())).slice(0, 50)
 
   const ProgressBar = ({ value }) => (
@@ -962,8 +988,8 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
               <span className="text-slate-200 font-semibold">Detected:</span> {analysis.database.hints.join(' · ')}
             </div>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {[['none', 'No database', 'The app needs none, or uses an external one'], ['create', 'Create new database', 'Empty database + user; credentials go into .env'], ['import', 'Upload database file', 'Create it and import your .sql / .dump / .sqlite'], ['migrate', 'Migrate existing database', 'Copy from Supabase or any PostgreSQL, plus Supabase Storage files']].map(([id, title, desc]) => (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {[['none', 'No database', 'The app needs none, or uses an external one'], ['create', 'Create new database', 'Empty database + user; credentials go into .env'], ['existing', 'Use existing database', 'Share a database already on this server, e.g. one master database for all microservices'], ['import', 'Upload database file', 'Create it and import your .sql / .dump / .sqlite'], ['migrate', 'Migrate external database', 'Copy from Supabase or any PostgreSQL, plus Supabase Storage files']].map(([id, title, desc]) => (
               <button key={id} onClick={() => setDbMode(id)} className={`p-4 rounded-2xl border text-left cursor-pointer ${dbMode === id ? 'border-cyan-400 bg-cyan-500/10' : 'border-white/10 bg-white/[0.02] hover:bg-white/5'}`}>
                 <div className="text-sm text-white font-semibold">{title}</div>
                 <div className="text-xs text-slate-400 mt-1">{desc}</div>
@@ -971,7 +997,39 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
             ))}
           </div>
 
-          {dbMode !== 'none' && dbMode !== 'migrate' && (
+          {dbMode === 'existing' && (
+            <div className="space-y-4">
+              <div className="flex items-end gap-2">
+                <label className="block flex-1 min-w-0"><span className="text-xs text-slate-400">Database on {activeServer?.name || 'this server'}</span>
+                  <select value={chosenDb ? sharedDb.id : ''} onChange={(e) => setSharedDb(s => ({ ...s, id: e.target.value }))} disabled={!serverDbs?.list?.length} className={`${input} mt-1`}>
+                    <option value="">{serverDbs?.error ? 'Could not load databases' : !serverDbs?.list ? 'Loading databases…' : serverDbs.list.length ? 'Choose a database' : 'No databases found on this server'}</option>
+                    {(serverDbs?.list || []).map(d => {
+                      const users = (d.projects || []).filter(p => p.source !== 'matched by name').map(p => p.name)
+                      return <option key={d.id} value={d.id}>{`${d.database} · ${ENGINES.find(e => e[0] === d.engine)?.[1]}${d.external ? ` · ${d.host}` : ''}${users.length ? ` · used by ${users.slice(0, 3).join(', ')}${users.length > 3 ? ` +${users.length - 3}` : ''}` : ''}`}</option>
+                    })}
+                  </select></label>
+                <button onClick={() => loadServerDbs(true)} disabled={!!serverDbs?.busy} aria-label="Refresh the database list" className={ghost}><RefreshCw className={`w-4 h-4 ${serverDbs?.busy ? 'animate-spin' : ''}`} /></button>
+              </div>
+              {serverDbs?.error && <div className="text-xs text-rose-300">{serverDbs.error}</div>}
+              {chosenDb && (
+                <>
+                  <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 text-xs text-slate-300 space-y-1">
+                    <div>{chosenDbUsers.length ? <>Shared with <span className="text-white font-semibold">{chosenDbUsers.join(', ')}</span>.</> : 'No other project uses this database yet.'} Existing data and logins are not changed.</div>
+                    <div className="text-slate-500">The connection settings are written to this app's .env. If the database has no app login that works, this app gets its own user.</div>
+                  </div>
+                  {chosenDb.engine !== 'mongodb' && (
+                    <label className="flex items-start gap-2 text-xs text-slate-300 cursor-pointer">
+                      <input type="checkbox" className="mt-0.5" checked={sharedDb.runMigrations} onChange={(e) => setSharedDb(s => ({ ...s, runMigrations: e.target.checked }))} />
+                      <span>Run this app's database migrations on it
+                        <span className="block text-[11px] text-slate-500 mt-0.5">Turn this on only for the service that manages the tables. When it is off, the panel skips migrations now and on later updates; the app's own build and start commands still run as written.</span></span>
+                    </label>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {['create', 'import'].includes(dbMode) && (
             <label className="block"><span className="text-xs text-slate-400">Database engine</span>
               <select value={dbEngine} onChange={(e) => setDbEngine(e.target.value)} disabled={dbUpload?.result?.engine && dbMode === 'import'} className={`${input} mt-1`}>
                 {ENGINES.filter(([v]) => dbMode === 'create' || v !== 'mongodb').map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -1054,7 +1112,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
             </div>
           )}
 
-          {dbMode !== 'none' && (dbMode === 'migrate' || ['mysql', 'postgresql'].includes(dbEngine)) && (
+          {!['none', 'existing'].includes(dbMode) && (dbMode === 'migrate' || ['mysql', 'postgresql'].includes(dbEngine)) && (
             <div>
               <div className="text-xs text-slate-400">New database credentials <span className="text-slate-500">(optional — leave empty to generate them; they are written to .env)</span></div>
               <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -1065,7 +1123,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
             </div>
           )}
 
-          {dbMode !== 'none' && dbMode !== 'migrate' && dbEngine === 'mysql' && (
+          {(dbMode === 'existing' ? chosenDb?.engine : dbMode !== 'none' && dbMode !== 'migrate' && dbEngine) === 'mysql' && (
             <details className="text-xs text-slate-400">
               <summary className="cursor-pointer">MySQL admin login (only if the panel can't log in to MySQL by itself — use root or another admin, not the new database's user)</summary>
               <div className="mt-2 grid grid-cols-2 gap-2">
@@ -1107,7 +1165,7 @@ export default function DeploymentWizard({ apiBaseUrl = '', onDeploymentSuccess,
               ['Address', `${ssl ? 'https' : 'http'}://${domain}`],
               ['DNS', domainMode === 'managed' ? `Automatic · ${dnsConn?.label} A record → ${activeServer?.ipAddress || 'this server'}` : `You point ${domain} to ${activeServer?.ipAddress || 'the server'}`],
               ['Folder', `/var/www/${appName}`],
-              ['Database', dbMode === 'none' ? 'None' : dbMode === 'migrate' ? `PostgreSQL · copy of ${migrateCheck?.result?.database?.provider === 'supabase' || /supabase\./i.test(migrate.sourceUrl) ? 'Supabase' : 'external database'}${migrate.storageUrl.trim() ? ' + Storage files' : ''}${runsSupabase ? ' · Supabase API on this server' : ''}` : `${ENGINES.find(e => e[0] === dbEngine)?.[1]}${dbMode === 'import' ? ` · import ${dbUpload?.name}` : ' · new, empty'}`],
+              ['Database', dbMode === 'none' ? 'None' : dbMode === 'existing' ? `${ENGINES.find(e => e[0] === chosenDb?.engine)?.[1]} · ${chosenDb?.database} · existing${chosenDbUsers.length ? `, shared with ${chosenDbUsers.join(', ')}` : ''}` : dbMode === 'migrate' ? `PostgreSQL · copy of ${migrateCheck?.result?.database?.provider === 'supabase' || /supabase\./i.test(migrate.sourceUrl) ? 'Supabase' : 'external database'}${migrate.storageUrl.trim() ? ' + Storage files' : ''}${runsSupabase ? ' · Supabase API on this server' : ''}` : `${ENGINES.find(e => e[0] === dbEngine)?.[1]}${dbMode === 'import' ? ` · import ${dbUpload?.name}` : ' · new, empty'}`],
               ['Server', activeServer?.name || 'This server']
             ].map(([k, v]) => (
               <div key={k} className="flex gap-3"><span className="text-slate-500 w-20 shrink-0">{k}</span><span className="text-slate-200 truncate">{v}</span></div>
