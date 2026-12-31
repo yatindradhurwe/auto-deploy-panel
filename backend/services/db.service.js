@@ -186,7 +186,7 @@ function ensureDbExists() {
     fs.mkdirSync(dir, { recursive: true })
   }
   if (!fs.existsSync(DB_PATH)) {
-    fs.writeFileSync(DB_PATH, JSON.stringify(INITIAL_DB, null, 2), 'utf-8')
+    fs.writeFileSync(DB_PATH, JSON.stringify(INITIAL_DB, null, 2), { encoding: 'utf-8', mode: 0o600 })
   }
 }
 
@@ -240,7 +240,8 @@ export function writeDb(dbData) {
   try {
     // Atomic write: a crash mid-write leaves the previous db.json intact instead of a truncated file
     const tmpPath = `${DB_PATH}.${process.pid}.tmp`
-    fs.writeFileSync(tmpPath, JSON.stringify(dbData, null, 2), 'utf-8')
+    // Root-only: this file holds account data, and other apps on the server run under their own users
+    fs.writeFileSync(tmpPath, JSON.stringify(dbData, null, 2), { encoding: 'utf-8', mode: 0o600 })
     fs.renameSync(tmpPath, DB_PATH)
     return true
   } catch (e) {
