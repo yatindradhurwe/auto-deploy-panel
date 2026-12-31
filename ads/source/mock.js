@@ -6,7 +6,7 @@
   localStorage.setItem('autodeploy_token', 'demo')
   localStorage.setItem('autodeploy_user', JSON.stringify(user))
   localStorage.setItem('autodeploy_portal', 'panel')
-  localStorage.setItem('autodeploy_theme', 'dark')
+  localStorage.setItem('autodeploy_theme', 'light')
 
   const servers = [
     { id: 's1', name: 'Production', ipAddress: '203.0.113.10', status: 'online', cpu: 18, ram: 42, disk: 31, activeApps: 6 },

@@ -5,15 +5,16 @@ const fs = require('fs')
 const path = require('path')
 const shop = require('./shop.js')
 const DRY = !!process.env.DRY
-const OUT = path.join(__dirname, DRY ? 'dry' : 'frames')
+const DESK = !!process.env.DESKTOP // DESKTOP=1 records the desktop layout into framesd/
+const OUT = path.join(__dirname, (DRY ? 'dry' : 'frames') + (DESK ? 'd' : ''))
 const ORIGIN = 'https://panel.example'
 const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' }
 
 ;(async () => {
   fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT)
   const browser = await chromium.launch({ executablePath: '/root/.cache/ms-playwright/chromium-1140/chrome-linux/chrome', args: ['--no-sandbox', '--disable-gpu'] })
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
-  let sale = false
+  const ctx = await browser.newContext(DESK ? { viewport: { width: 1280, height: 800 }, deviceScaleFactor: Number(process.env.SCALE || 1) } : { viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+  let sale = DESK
   await ctx.route('**/*', (route) => {
     const u = new URL(route.request().url())
     if (/^fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) return route.continue()
@@ -26,6 +27,7 @@ const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html
   page.on('pageerror', (e) => console.log('pageerror', e.message))
   await page.clock.install({ time: new Date('2026-12-31T10:00:00') })
   await page.addInitScript({ path: path.join(__dirname, 'mock.js') })
+  if (DESK) await page.addInitScript(() => { try { sessionStorage.demoDeployed = 1 } catch { /* preview frame */ } })
   await page.goto(`${ORIGIN}/app/servers`)
   await page.clock.pauseAt(new Date('2026-12-31T10:01:00')) // from here time moves only through frame()
   await page.evaluate(() => document.fonts.ready)
@@ -52,7 +54,7 @@ const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html
       let d = document.getElementById('__touch')
       if (!d) {
         d = document.createElement('div'); d.id = '__touch'
-        d.style.cssText = 'position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(255,255,255,.34);border:2px solid rgba(255,255,255,.85);box-shadow:0 4px 14px rgba(0,0,0,.45);pointer-events:none;z-index:2147483647'
+        d.style.cssText = 'position:fixed;left:0;top:0;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(52,98,238,.28);border:2px solid rgba(52,98,238,.9);box-shadow:0 4px 14px rgba(16,24,40,.25);pointer-events:none;z-index:2147483647'
         document.documentElement.appendChild(d)
       }
       d.style.transform = `translate(${t.x}px,${t.y}px) scale(${t.s})`; d.style.opacity = t.o
@@ -91,6 +93,35 @@ const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html
 
   // Settle before recording starts
   for (let i = 0; i < 40; i++) { await frame(false) } n = 0; clock = 0
+
+  const finish = async () => {
+    await mark('end')
+    console.log('unmocked', await page.evaluate(() => window.__unmocked))
+    fs.writeFileSync(path.join(OUT, 'marks.json'), JSON.stringify(marks, null, 1))
+    console.log(n, 'frames', JSON.stringify(marks))
+    await browser.close()
+  }
+
+  if (DESK) {
+    touch.x = 760; touch.y = 520
+    await mark('servers')
+    await hold(0.5)
+    await tap(btn(/Production/))
+    await until(page.getByText('booking-app', { exact: true }))
+    hideTouch()
+    await hold(0.2)
+    await mark('hub')
+    await hold(1.1)
+    await tap(page.getByRole('button', { name: 'bloom-shop', exact: true }), 0.4)
+    await until(page.getByText('AI Assistant', { exact: true }))
+    hideTouch()
+    for (let i = 0; i < 12; i++) { await frame(false); n--; await new Promise((r) => setTimeout(r, 50)) }
+    clock = Math.round((n * 1000) / 30)
+    hideTouch()
+    await mark('studio')
+    await hold(2.2)
+    return finish()
+  }
 
   await mark('servers')
   await hold(1.2)
@@ -166,10 +197,5 @@ const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html
   await hold(0.3)
   await mark('result')
   await hold(1.8)
-  await mark('end')
-
-  console.log('unmocked', await page.evaluate(() => window.__unmocked))
-  fs.writeFileSync(path.join(OUT, 'marks.json'), JSON.stringify(marks, null, 1))
-  console.log(n, 'frames', JSON.stringify(marks))
-  await browser.close()
+  await finish()
 })().catch((e) => { console.error(e); process.exit(1) })
