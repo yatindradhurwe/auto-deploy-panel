@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer'
 import { getIntegrations } from './integrations.service.js'
 import { readDb } from './db.service.js'
+import { isLocalSender } from './mail.service.js'
 
 /**
  * Outbound email, SMS and WhatsApp using the super admin's integration settings.
@@ -50,6 +51,7 @@ export async function sendEmail({ to, subject, text, html }, cfg = getIntegratio
   const e = cfg.email
   if (!e.host || !e.fromEmail) throw httpError(400, 'Email (SMTP) is not configured.')
   const port = Number(e.port) || 587
+  const local = isLocalSender(e.fromEmail, e.host)
   const transportFor = (port, secure) => nodemailer.createTransport({
     host: e.host,
     port,
@@ -66,6 +68,10 @@ export async function sendEmail({ to, subject, text, html }, cfg = getIntegratio
     subject,
     text,
     html
+  }
+  if (local) {
+    const info = await nodemailer.createTransport({ sendmail: true, path: '/usr/sbin/sendmail' }).sendMail(message)
+    return { id: info.messageId }
   }
   try {
     const info = await transportFor(port, !!e.secure).sendMail(message)
@@ -144,6 +150,32 @@ export async function sendWhatsApp({ to, text }, cfg = getIntegrations()) {
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
+const toHtml = (text) => `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#111">${escapeHtml(text).replace(/\n/g, '<br>')}</div>`
+
+/**
+ * Emails someone who was added to an organization how to sign in. Never throws: the member already
+ * exists, so the inviter is told whether the email went out → { sent, error? }
+ */
+export async function sendInviteEmail({ to, organizationName, inviterName, role, loginUrl, tempPassword }) {
+  const cfg = getIntegrations()
+  if (!cfg.email.enabled) return { sent: false, error: 'Email is not set up on this platform.' }
+  const text = [
+    `Hi,`,
+    `${inviterName} added you to "${organizationName}" on ${cfg.email.fromName || 'AutoDeploy'} as ${role.toLowerCase()}.`,
+    tempPassword
+      ? `Sign in: ${loginUrl}\nEmail: ${to}\nTemporary password: ${tempPassword}\n\nPlease change the password from My Profile after signing in.`
+      : `Sign in with your existing account: ${loginUrl}\nEmail: ${to}`,
+    `If you did not expect this email, you can ignore it.`
+  ].join('\n\n')
+  try {
+    await sendEmail({ to, subject: `You have been added to ${organizationName}`, text, html: toHtml(text) }, cfg)
+    return { sent: true }
+  } catch (err) {
+    console.error(`[NOTIFY] team invite email failed: ${err.message}`)
+    return { sent: false, error: 'The mail server did not accept the email.' }
+  }
+}
+
 /**
  * Sends a notification for `event` to a user over every channel the super admin enabled for it.
  * Failures are logged, never thrown, so they can't break the action that triggered them.
@@ -157,8 +189,7 @@ export function notifyUser(userId, event, { subject, text }) {
     if (!user) return
     const jobs = []
     if (channels.email && cfg.email.enabled && user.email) {
-      const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#111">${escapeHtml(text).replace(/\n/g, '<br>')}</div>`
-      jobs.push(['email', sendEmail({ to: user.email, subject, text, html }, cfg)])
+      jobs.push(['email', sendEmail({ to: user.email, subject, text, html: toHtml(text) }, cfg)])
     }
     const sms = `${subject}: ${text}`.slice(0, 600)
     if (channels.sms && cfg.sms.enabled && user.phone) jobs.push(['sms', sendSms({ to: user.phone, text: sms }, cfg)])

@@ -182,10 +182,11 @@ export default function BillingManager({ apiBaseUrl = '' }) {
                 const status = subscription?.status || 'active'
                 if (status === 'past_due') return <div className="text-[11px] text-amber-300 flex items-center space-x-1 mt-0.5"><AlertCircle className="w-3 h-3" /><span>Ended {end} · renew within {subscription?.graceDays || 7} days of that to keep this plan</span></div>
                 if (status === 'expired' || status === 'canceled') return <div className="text-[11px] text-rose-300 flex items-center space-x-1 mt-0.5"><AlertCircle className="w-3 h-3" /><span>{status === 'expired' ? 'Expired' : 'Canceled'} {end} · Free plan limits apply</span></div>
+                if (!plan?.priceMonthly) return null // a free plan has no end date
                 return (
                   <div className="text-[11px] text-emerald-400 flex items-center space-x-1 mt-0.5">
                     <CheckCircle2 className="w-3 h-3" />
-                    <span>{subscription?.cancelAtPeriodEnd ? 'Ends' : 'Renews'} on {end}</span>
+                    <span>{subscription?.cancelAtPeriodEnd ? 'Ends on' : 'Paid until'} {end}</span>
                   </div>
                 )
               })()}
@@ -236,6 +237,7 @@ export default function BillingManager({ apiBaseUrl = '' }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {Object.values(plans || {}).map((p) => {
             const isCurrent = p.id === plan?.id
+            const canRenew = isCurrent && p.priceMonthly > 0 // plans are paid month by month
             return (
               <div
                 key={p.id}
@@ -278,20 +280,22 @@ export default function BillingManager({ apiBaseUrl = '' }) {
                 </div>
 
                 <button
-                  disabled={isCurrent || upgrading === p.id}
+                  disabled={(isCurrent && !canRenew) || upgrading === p.id}
                   onClick={() => handleUpgrade(p.id)}
                   className={`w-full py-3 rounded-xl font-bold text-xs transition-all flex items-center justify-center space-x-1.5 ${
-                    isCurrent
+                    isCurrent && !canRenew
                       ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
                       : 'bg-accent hover:bg-accent-hover text-onaccent shadow-lg'
                   }`}
                 >
                   {upgrading === p.id ? (
                     <Zap className="w-4 h-4 animate-spin" />
+                  ) : canRenew ? (
+                    <span>Renew for 1 month</span>
                   ) : isCurrent ? (
                     <span>Current Plan</span>
                   ) : (
-                    <><span>Upgrade to {p.name}</span><ArrowUpRight className="w-4 h-4" /></>
+                    <><span>{p.priceMonthly < (plan?.priceMonthly || 0) ? 'Switch' : 'Upgrade'} to {p.name}</span><ArrowUpRight className="w-4 h-4" /></>
                   )}
                 </button>
               </div>

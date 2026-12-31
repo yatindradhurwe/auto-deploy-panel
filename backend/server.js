@@ -19,6 +19,7 @@ import { requireStudioAccess, requireDeployAccess } from './middleware/studioAcc
 import { initAutoUpdateService, executeProjectAutoUpdate } from './services/autoupdate.service.js'
 import { getAllProjectAutoUpdateConfigs } from './services/db.service.js'
 import { initMailService } from './services/mail.service.js'
+import { initPaymentReconciler } from './services/payments.service.js'
 import { initSubscriptionSweeper } from './services/subscription.service.js'
 import { attachTerminalServer } from './services/terminal.service.js'
 
@@ -143,6 +144,7 @@ const httpServer = app.listen(PORT, HOST, () => {
   initAutoUpdateService()
   initMailService()
   initSubscriptionSweeper()
+  initPaymentReconciler()
 })
 
 // Interactive SSH consoles (WebSocket upgrades on /api/studio/terminal/ws)

@@ -8,10 +8,13 @@ import {
   removeOrganizationMember,
   getUserByEmail,
   createUser,
+  getUserById,
+  getOrganizationById,
   getAuditLogsByOrgId,
   recordAuditLog
 } from '../services/db.service.js'
 import { isSystemAdminUser } from '../config/secrets.js'
+import { sendInviteEmail } from '../services/notify.service.js'
 import { checkEntitlement } from '../services/subscription.service.js'
 import { generateTempPassword, setOrganizationMemberRole } from '../services/admin.service.js'
 import { removeSharesForMember, memberAccess, setServerShare, grantableServers, hasAdminRole, hasAllServers, visibleServers } from '../services/project-access.service.js'
@@ -45,12 +48,15 @@ router.get('/members', authenticateToken, requireTenant, (req, res) => {
 /**
  * POST /api/team/invite { email, role, serverIds? } — serverIds: servers they get as a whole (an admin gets full control of them)
  */
-router.post('/invite', authenticateToken, requireTenant, requireRole(['OWNER', 'ADMIN']), (req, res) => {
+router.post('/invite', authenticateToken, requireTenant, requireRole(['OWNER', 'ADMIN']), async (req, res) => {
   try {
     const { email } = req.body
     const role = String(req.body.role || 'DEVELOPER').toUpperCase()
     if (!email) {
       return res.status(400).json({ error: 'User email address is required.' })
+    }
+    if (!/^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]{2,}$/.test(String(email).trim())) {
+      return res.status(400).json({ error: 'Enter a valid email address.' })
     }
     if (!INVITE_ROLES.includes(role)) {
       return res.status(400).json({ error: `Role must be one of ${INVITE_ROLES.join(', ')}.` })
@@ -61,7 +67,7 @@ router.post('/invite', authenticateToken, requireTenant, requireRole(['OWNER', '
     }
 
     // Inviting someone again must not change their role
-    const cleanEmail = email.trim().toLowerCase()
+    const cleanEmail = String(email).trim().toLowerCase()
     if (getOrganizationMembers(req.tenant.organizationId).some(m => m.email.toLowerCase() === cleanEmail)) {
       return res.status(409).json({ error: `${cleanEmail} is already a member of your organization.` })
     }
@@ -111,9 +117,21 @@ router.post('/invite', authenticateToken, requireTenant, requireRole(['OWNER', '
       details: { email: cleanEmail, role, servers: shareable.filter(s => serverIds.includes(s.id)).map(s => s.name) }
     })
 
+    const mail = await sendInviteEmail({
+      to: cleanEmail,
+      organizationName: getOrganizationById(req.tenant.organizationId)?.name || 'your team',
+      inviterName: getUserById(req.user.id)?.fullName || req.user.email || 'A teammate',
+      role,
+      loginUrl: `${req.protocol}://${req.get('host')}/login`,
+      tempPassword
+    })
+
     res.json({
       success: true,
-      message: `User '${cleanEmail}' added to organization as ${role}!`,
+      message: mail.sent
+        ? `${cleanEmail} was added as ${role} and an invitation was emailed to them.`
+        : `${cleanEmail} was added as ${role}, but the invitation email was not sent: ${mail.error} Share the sign-in details yourself.`,
+      emailSent: mail.sent,
       member,
       tempPassword
     })

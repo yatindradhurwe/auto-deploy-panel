@@ -16,6 +16,8 @@ export default function TeamManager({ apiBaseUrl = '' }) {
   const [accessMember, setAccessMember] = useState(null)
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
+  const [emailSent, setEmailSent] = useState(true)
+  const [inviting, setInviting] = useState(false)
   const [newMemberLogin, setNewMemberLogin] = useState(null) // one-time sign-in details for a brand-new teammate
 
   const fetchMembers = async () => {
@@ -45,6 +47,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
     e.preventDefault()
     setError('')
     setSuccessMsg('')
+    setInviting(true)
     try {
       const token = jwtToken
       const res = await fetch(`${apiBaseUrl}/api/team/invite`, {
@@ -59,6 +62,7 @@ export default function TeamManager({ apiBaseUrl = '' }) {
       if (!res.ok) throw new Error(data.error || 'Failed to invite team member.')
 
       setSuccessMsg(data.message)
+      setEmailSent(!!data.emailSent)
       setNewMemberLogin(data.tempPassword ? { email: inviteForm.email.trim().toLowerCase(), tempPassword: data.tempPassword } : null)
       setShowInviteModal(false)
       // Without a server they see nothing yet: offer to share servers or single projects right away
@@ -67,6 +71,8 @@ export default function TeamManager({ apiBaseUrl = '' }) {
       fetchMembers()
     } catch (err) {
       setError(err.message)
+    } finally {
+      setInviting(false)
     }
   }
 
@@ -120,14 +126,14 @@ export default function TeamManager({ apiBaseUrl = '' }) {
         </>} />
 
       {successMsg && (
-        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
+        <div className={`p-4 rounded-xl border text-xs font-semibold ${emailSent ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-amber-500/10 border-amber-500/30 text-amber-300'}`}>
           {successMsg}
         </div>
       )}
 
       {newMemberLogin && (
         <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs space-y-2">
-          <div className="font-bold text-amber-300">Share these sign-in details with your teammate. They are shown only once.</div>
+          <div className="font-bold text-amber-300">{emailSent ? 'These sign-in details were emailed to your teammate. They are shown here only once.' : 'Share these sign-in details with your teammate. They are shown only once.'}</div>
           <div className="font-mono break-all">Login: {window.location.origin}/login</div>
           <div className="font-mono break-all">Email: {newMemberLogin.email}</div>
           <div className="font-mono break-all">Temporary password: {newMemberLogin.tempPassword}</div>
@@ -307,9 +313,10 @@ export default function TeamManager({ apiBaseUrl = '' }) {
                 </button>
                 <button
                   type="submit"
+                  disabled={inviting}
                   className="flex-1 py-2.5 bg-accent hover:bg-accent-hover text-onaccent font-bold rounded-xl shadow-lg"
                 >
-                  Send Invitation
+                  {inviting ? 'Sending…' : 'Send Invitation'}
                 </button>
               </div>
             </form>

@@ -7,6 +7,7 @@ import express from 'express'
 // Members only see and reach the servers and projects shared with them. Throwaway database.
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'autodeploy-team-test-'))
 process.env.AUTODEPLOY_DB_PATH = path.join(TMP, 'db.json')
+process.env.AUTODEPLOY_INTEGRATIONS_PATH = path.join(TMP, 'integrations.json') // never the live settings: invites send email
 process.env.AUTODEPLOY_DNS_PROVIDERS_PATH = path.join(TMP, 'dns.json')
 fs.writeFileSync(process.env.AUTODEPLOY_DNS_PROVIDERS_PATH, JSON.stringify({ 'org-t': { provider: 'hostinger', token: 'DNSSECRET-1234', zones: ['shop.com'], hidden: [], zonesAt: new Date().toISOString() } }))
 process.on('exit', () => fs.rmSync(TMP, { recursive: true, force: true }))

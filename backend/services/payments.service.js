@@ -10,8 +10,9 @@ import { notifyUser } from './notify.service.js'
  * 1. createCheckout() prices the item on the server and creates a Razorpay order (or applies a
  *    free item directly). The browser opens Razorpay Checkout with that order.
  * 2. verifyCheckout() checks the signature Checkout returns and fulfills the order.
- * 3. handleWebhook() is the backup path (order.paid / payment.captured) if the browser never
- *    comes back. Fulfillment is idempotent: an order is fulfilled once.
+ * 3. handleWebhook() (order.paid / payment.captured) and reconcilePayments(), which asks Razorpay
+ *    about open orders, are the backup paths if the browser never comes back. The second one works
+ *    without a webhook. Fulfillment is idempotent: an order is fulfilled once.
  */
 
 const httpError = (status, message) => Object.assign(new Error(message), { status })
@@ -138,6 +139,84 @@ function resultMessage(record) {
 }
 
 /**
+ * Asks Razorpay whether an order was paid and fulfills it if so. A payment that was approved but not
+ * yet captured is captured first: otherwise Razorpay refunds it later while the plan stays active.
+ * Returns the paid record, or null when there is no matching payment.
+ */
+async function settleOrder(record, source) {
+  const find = async () => {
+    const { items = [] } = await razorpay('GET', `/orders/${encodeURIComponent(record.orderId)}/payments`)
+    const matching = items.filter((p) => p.amount === record.amount && p.currency === record.currency)
+    return matching.find((p) => p.status === 'captured') || matching.find((p) => p.status === 'authorized')
+  }
+  let payment = await find()
+  if (!payment) return null
+  if (payment.status === 'authorized') {
+    try {
+      payment = await razorpay('POST', `/payments/${encodeURIComponent(payment.id)}/capture`, { amount: record.amount, currency: record.currency })
+    } catch (err) {
+      payment = await find() // captured in the meantime by the webhook or Razorpay itself?
+      if (payment?.status !== 'captured') throw err
+    }
+  }
+  if (payment.status !== 'captured') return null
+  return fulfill(record.orderId, { paymentId: payment.id, source }).record
+}
+
+const RECONCILE_FROM = 2 * 60000 // younger orders are still in Checkout
+const RECONCILE_UNTIL = 3 * 86400000
+
+/** Applies recent orders that were paid without the browser or a webhook telling us. */
+export async function reconcilePayments({ now = Date.now() } = {}) {
+  const r = getIntegrations().razorpay
+  if (!r.keyId || !r.keySecret) return 0
+  const open = Object.values(readDb().payments || {}).filter((p) => {
+    const age = now - new Date(p.createdAt).getTime()
+    return p.gateway === 'razorpay' && p.status !== 'paid' && age >= RECONCILE_FROM && age <= RECONCILE_UNTIL
+  })
+  let applied = 0
+  for (const record of open) {
+    try {
+      if (await settleOrder(record, 'reconcile')) applied++
+    } catch (err) {
+      console.error(`[RAZORPAY] Could not check order ${record.orderId}: ${err.message}`)
+    }
+  }
+  return applied
+}
+
+let reconcileTimer = null
+
+/** Checks open orders now and then every 5 minutes. */
+export function initPaymentReconciler() {
+  let running = false
+  const run = async () => {
+    if (running) return
+    running = true
+    try {
+      const n = await reconcilePayments()
+      if (n) console.log(`[RAZORPAY] ${n} paid order(s) applied`)
+    } catch (err) {
+      console.error('[RAZORPAY] reconcile failed:', err.message)
+    } finally {
+      running = false
+    }
+  }
+  run()
+  clearInterval(reconcileTimer)
+  reconcileTimer = setInterval(run, 5 * 60000)
+  reconcileTimer.unref?.()
+}
+
+/** A paid plan with time left, or null. */
+function runningPaidPlan(organizationId) {
+  const db = readDb()
+  const sub = (db.subscriptions || {})[organizationId]
+  if (!sub || !['active', 'trialing'].includes(sub.status) || !((db.plans || {})[sub.planId]?.priceMonthly > 0)) return null
+  return new Date(sub.currentPeriodEnd || 0).getTime() > Date.now() ? sub : null
+}
+
+/**
  * Starts a purchase. Free items are applied immediately; paid items need Razorpay enabled.
  */
 export async function createCheckout({ organizationId, user, kind, itemId }) {
@@ -145,6 +224,13 @@ export async function createCheckout({ organizationId, user, kind, itemId }) {
   const base = { organizationId, userId: user.id, kind, itemId: String(itemId), itemName: item.itemName, description: item.description, tokens: item.tokens || null, createdAt: new Date().toISOString() }
 
   if (item.price <= 0) {
+    // Moving to a free plan must not throw away days that are already paid for
+    const paid = kind === 'plan' && runningPaidPlan(organizationId)
+    if (paid) {
+      saveSubscription(organizationId, { cancelAtPeriodEnd: true })
+      recordAuditLog({ organizationId, userId: user.id, action: 'SUBSCRIPTION_CANCELLED', resourceType: 'subscription', resourceId: organizationId, details: { movingTo: itemId } })
+      return { requiresPayment: false, message: `Your current plan stays active until ${paid.currentPeriodEnd.slice(0, 10)}. After that, Free plan limits apply.` }
+    }
     const orderId = `free_${crypto.randomBytes(8).toString('hex')}`
     savePayment({ ...base, orderId, amount: 0, currency: getPaymentConfig().currency, status: 'created', gateway: 'none' })
     const { record } = fulfill(orderId, { paymentId: null, source: 'free' })
@@ -180,14 +266,21 @@ export async function createCheckout({ organizationId, user, kind, itemId }) {
 }
 
 /** Called by the browser after Razorpay Checkout succeeds. */
-export function verifyCheckout({ organizationId, orderId, paymentId, signature }) {
+export async function verifyCheckout({ organizationId, orderId, paymentId, signature }) {
   const r = getIntegrations().razorpay
   if (!orderId || !paymentId || !signature) throw httpError(400, 'Missing payment details.')
   const record = (readDb().payments || {})[orderId]
   if (!record || record.organizationId !== organizationId) throw httpError(404, 'Order not found.')
   if (!safeEqual(hmac(r.keySecret, `${orderId}|${paymentId}`), signature)) throw httpError(400, 'Payment signature is invalid.')
-  const { record: done } = fulfill(orderId, { paymentId, source: 'checkout' })
-  return { message: resultMessage(done) }
+  if (record.status === 'paid') return { message: resultMessage(record) }
+  let done = null
+  try {
+    done = await settleOrder(record, 'checkout')
+  } catch (err) {
+    console.error(`[RAZORPAY] Could not confirm order ${orderId}: ${err.message}`)
+  }
+  // The customer has paid at this point; reconcilePayments() finishes the order
+  return { message: done ? resultMessage(done) : 'We received your payment and are waiting for the bank to confirm it. Your purchase is applied automatically within a few minutes.' }
 }
 
 /** Razorpay webhook: verifies X-Razorpay-Signature over the raw body. */

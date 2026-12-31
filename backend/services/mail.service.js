@@ -73,6 +73,18 @@ const accountVisible = (account, orgId, db) => inOrg(account, orgId) && onServer
 // Server status & settings
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * True when `email` is an active mailbox on this machine's own mail server and `host` is that server.
+ * Such mail can be handed to the local Postfix without the mailbox password, which changes whenever
+ * the address is set up again for an app (provisionAppMailbox).
+ */
+export function isLocalSender(email, host) {
+  const names = [getMailHost(), 'localhost', '127.0.0.1'].filter(Boolean).map(h => h.toLowerCase())
+  if (!names.includes(String(host || '').trim().toLowerCase()) || !fs.existsSync(SENDMAIL)) return false
+  const address = String(email || '').trim().toLowerCase()
+  return (readDb().emailAccounts || []).some(a => a.email === address && a.status === 'active')
+}
+
 /** Hostname clients use for IMAP/SMTP — the name on the TLS certificate configured in Dovecot */
 export function getMailHost() {
   try {

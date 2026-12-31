@@ -45,13 +45,15 @@ export async function purchase({ apiBaseUrl = '', token, startUrl, body }) {
 
   await loadCheckout()
   const response = await new Promise((resolve, reject) => {
+    // After a failed attempt Checkout stays open so the buyer can try again; only closing it ends the purchase
+    let failure = null
     const rzp = new window.Razorpay({
       ...start.checkout,
       theme: { color: '#06b6d4' },
       handler: resolve,
-      modal: { ondismiss: () => resolve(null) }
+      modal: { ondismiss: () => (failure ? reject(failure) : resolve(null)) }
     })
-    rzp.on('payment.failed', (e) => reject(new Error(e?.error?.description || 'Payment failed.')))
+    rzp.on('payment.failed', (e) => { failure = new Error(e?.error?.description || 'Payment failed.') })
     rzp.open()
   })
   if (!response) return null
