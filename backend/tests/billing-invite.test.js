@@ -136,6 +136,56 @@ await test('moving to the free plan keeps the paid days', async () => {
   assert.deepStrictEqual([sub().planId, sub().status], ['FREE', 'active'])
 })
 
+await test('a cheaper plan starts when the paid one ends', async () => {
+  const DAY = 86400000
+  const summary = async () => (await realFetch(`http://127.0.0.1:${web.address().port}/api/billing/summary`, { headers: { Authorization: `Bearer ${token}` } })).json()
+  const buyNow = async (planId) => post('/billing/checkout/verify', pay(await buy(planId)))
+  await buyNow('PROFESSIONAL')
+  const response = pay(await buy('STARTER'))
+  const first = await post('/billing/checkout/verify', response)
+  assert.match(first.message, /Starter plan is paid and starts on/)
+  assert.strictEqual((await post('/billing/checkout/verify', response)).message, first.message, 'confirming twice queues once')
+  assert.deepStrictEqual([sub().planId, days(), sub().nextPlans.length], ['PROFESSIONAL', 30, 1])
+
+  // Renewing the current plan moves the waiting one back; a second month of it is added after the first
+  await buyNow('PROFESSIONAL')
+  await buyNow('STARTER')
+  const s = (await summary()).subscription
+  assert.deepStrictEqual(s.upcoming.map((u) => [u.planId, Math.round((new Date(u.startsAt) - Date.now()) / DAY)]), [['STARTER', 60], ['STARTER', 90]])
+  assert.strictEqual(Math.round((new Date(s.paidUntil) - Date.now()) / DAY), 120)
+
+  const { listSubscriptionsForAdmin } = await import('../services/admin.service.js')
+  assert.strictEqual(listSubscriptionsForAdmin().find((x) => x.organizationId === 'org-t').paidUntil, new Date(s.paidUntil).getTime())
+
+  // Moving to free afterwards still uses up everything that is paid
+  assert.strictEqual((await post('/billing/checkout', { planId: 'FREE' })).message.includes(s.paidUntil.slice(0, 10)), true)
+
+  // Period over, hourly sweep not run yet: limits and later writes already use the next plan
+  const d = readDb()
+  d.subscriptions['org-t'].currentPeriodEnd = new Date(Date.now() - 1000).toISOString()
+  writeDb(d)
+  const now = await summary()
+  assert.deepStrictEqual([now.plan.id, now.subscription.status, now.subscription.daysLeft], ['STARTER', 'active', 30])
+  sweepSubscriptions()
+  assert.deepStrictEqual([sub().planId, sub().status, days(), sub().nextPlans.length, readDb().organizations['org-t'].planId], ['STARTER', 'active', 30, 1, 'STARTER'])
+  sweepSubscriptions({ now: Date.now() + 45 * DAY })
+  assert.deepStrictEqual([sub().status, days(), sub().nextPlans.length], ['active', 60, 0])
+  sweepSubscriptions({ now: Date.now() + 61 * DAY })
+  assert.strictEqual(sub().status, 'canceled')
+})
+
+await test('an upgrade starts at once and a canceled subscription starts nothing', async () => {
+  const paid = async (planId) => post('/billing/checkout/verify', pay(await buy(planId)))
+  await paid('PROFESSIONAL')
+  await paid('STARTER')
+  await paid('BUSINESS')
+  assert.deepStrictEqual([sub().planId, days(), sub().nextPlans.length], ['BUSINESS', 30, 1], 'the waiting plan is kept')
+  saveSubscription('org-t', { status: 'canceled', currentPeriodEnd: new Date(Date.now() - 1000).toISOString() })
+  sweepSubscriptions()
+  assert.deepStrictEqual([sub().planId, sub().status], ['BUSINESS', 'canceled'])
+  saveSubscription('org-t', { nextPlans: [] })
+})
+
 await test('an invitation is emailed, and the inviter is told when it is not', async () => {
   saveSubscription('org-t', { planId: 'BUSINESS', status: 'active', currentPeriodEnd: new Date(Date.now() + 9e8).toISOString() })
   const ok = await post('/team/invite', { email: 'New@example.com', role: 'DEVELOPER' })

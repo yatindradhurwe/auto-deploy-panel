@@ -7,6 +7,7 @@ import {
   getProjectsByOrgId,
   getOrganizationMembers,
   getAllPlans,
+  startNextPlan,
   recordAuditLog
 } from './db.service.js'
 import { notifyUser } from './notify.service.js'
@@ -30,6 +31,7 @@ const LAPSED = new Set(['canceled', 'expired'])
  */
 export function resolveSubscriptionStatus(sub, now = Date.now()) {
   if (!sub) return 'none'
+  sub = startNextPlan(sub, now)
   const stored = sub.status || 'active'
   if (sub.organizationId === PLATFORM_ORG_ID || sub.planId === 'FREE') return stored
   const end = new Date(sub.currentPeriodEnd || 0).getTime()
@@ -45,6 +47,20 @@ export function resolveSubscriptionStatus(sub, now = Date.now()) {
 export function daysLeft(sub, now = Date.now()) {
   if (!sub || !sub.currentPeriodEnd) return null
   return Math.ceil((new Date(sub.currentPeriodEnd).getTime() - now) / DAY_MS)
+}
+
+/** When everything paid for runs out: the current period plus the plans waiting after it (ms). */
+export function paidUntil(sub) {
+  return new Date(sub.currentPeriodEnd || 0).getTime() + (sub.nextPlans || []).reduce((sum, n) => sum + n.days * DAY_MS, 0)
+}
+
+/** The waiting plans with their names and start dates. */
+function upcomingPlans(sub) {
+  return (sub.nextPlans || []).map((n, i, all) => ({
+    planId: n.planId,
+    name: getPlanById(n.planId).name,
+    startsAt: new Date(paidUntil({ ...sub, nextPlans: all.slice(0, i) })).toISOString()
+  }))
 }
 
 /** The plan whose limits apply: the subscribed plan, or FREE once the subscription has lapsed. */
@@ -132,7 +148,7 @@ export function getSubscriptionSummary(organizationId) {
   const teamMembers = getOrganizationMembers(organizationId)
 
   return {
-    subscription: { ...subscription, status: resolveSubscriptionStatus(subscription), daysLeft: daysLeft(subscription), graceDays: GRACE_DAYS },
+    subscription: { ...subscription, status: resolveSubscriptionStatus(subscription), daysLeft: daysLeft(subscription), graceDays: GRACE_DAYS, upcoming: upcomingPlans(subscription), paidUntil: new Date(paidUntil(subscription)).toISOString() },
     plan,
     plans,
     usage: {
@@ -152,7 +168,15 @@ export function getSubscriptionSummary(organizationId) {
 export function sweepSubscriptions({ now = Date.now() } = {}) {
   const db = readDb()
   const changes = []
+  const started = []
   for (const sub of Object.values(db.subscriptions || {})) {
+    const current = startNextPlan(sub, now)
+    if (current !== sub) {
+      started.push({ organizationId: sub.organizationId, from: sub.planId, to: current.planId, until: current.currentPeriodEnd })
+      Object.assign(sub, current, { updatedAt: new Date(now).toISOString() })
+      const org = (db.organizations || {})[sub.organizationId]
+      if (org) org.planId = sub.planId
+    }
     const next = resolveSubscriptionStatus(sub, now)
     if (next === sub.status || next === 'none') continue
     changes.push({ organizationId: sub.organizationId, planId: sub.planId, from: sub.status, to: next })
@@ -160,8 +184,15 @@ export function sweepSubscriptions({ now = Date.now() } = {}) {
     sub.updatedAt = new Date(now).toISOString()
     if (next === 'expired' || next === 'canceled') sub.endedAt = sub.endedAt || new Date(now).toISOString()
   }
-  if (changes.length === 0) return changes
+  if (changes.length === 0 && started.length === 0) return changes
   writeDb(db)
+
+  for (const s of started) {
+    recordAuditLog({ organizationId: s.organizationId, userId: 'system', action: 'SUBSCRIPTION_PLAN_STARTED', resourceType: 'subscription', resourceId: s.organizationId, details: s })
+    const org = (db.organizations || {})[s.organizationId]
+    const name = (db.plans || {})[s.to]?.name || s.to
+    if (org?.ownerId) notifyUser(org.ownerId, 'subscriptionStatus', { subject: `${name} plan started: ${org.name}`, text: `"${org.name}" is now on the ${name} plan you paid for. It is paid until ${formatDay(s.until)}.` })
+  }
 
   for (const c of changes) {
     recordAuditLog({ organizationId: c.organizationId, userId: 'system', action: 'SUBSCRIPTION_STATUS_CHANGED', resourceType: 'subscription', resourceId: c.organizationId, details: c })

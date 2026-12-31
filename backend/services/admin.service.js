@@ -1,7 +1,7 @@
 import { giveServers, shareableServers } from './project-access.service.js'
 import crypto from 'crypto'
 import { readDb, writeDb } from './db.service.js'
-import { resolveSubscriptionStatus, daysLeft } from './subscription.service.js'
+import { resolveSubscriptionStatus, daysLeft, paidUntil } from './subscription.service.js'
 import { isLocalServer } from './host.service.js'
 
 export const PRIMARY_ADMIN_ID = 'admin-001'
@@ -311,6 +311,7 @@ export function listSubscriptionsForAdmin() {
       storedStatus: s.status,
       status: resolveSubscriptionStatus(s),
       daysLeft: daysLeft(s),
+      paidUntil: paidUntil(s), // includes plans waiting to start
       organizationName: org ? org.name : s.organizationId,
       organizationStatus: org ? (org.status === 'suspended' ? 'suspended' : 'active') : 'deleted',
       ownerEmail: org ? (((db.users || {})[org.ownerId] || {}).email || null) : null,
@@ -448,7 +449,7 @@ export function deletePlan(planId) {
   const db = readDb()
   if (!(db.plans || {})[planId]) throw new Error('Plan not found.')
   if (planId === 'FREE') throw new Error('The FREE plan is the fallback for all organizations and cannot be deleted.')
-  const inUse = Object.values(db.subscriptions || {}).filter((s) => s.planId === planId).length
+  const inUse = Object.values(db.subscriptions || {}).filter((s) => s.planId === planId || s.nextPlans?.some((n) => n.planId === planId)).length
   if (inUse > 0) throw new Error(`Plan is used by ${inUse} subscription(s). Move them to another plan first.`)
   if ((db.platformSettings || {}).defaultSignupPlanId === planId) throw new Error('Plan is the default signup plan. Change the default first.')
   delete db.plans[planId]

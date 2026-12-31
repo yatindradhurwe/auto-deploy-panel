@@ -183,10 +183,15 @@ export default function BillingManager({ apiBaseUrl = '' }) {
                 if (status === 'past_due') return <div className="text-[11px] text-amber-300 flex items-center space-x-1 mt-0.5"><AlertCircle className="w-3 h-3" /><span>Ended {end} · renew within {subscription?.graceDays || 7} days of that to keep this plan</span></div>
                 if (status === 'expired' || status === 'canceled') return <div className="text-[11px] text-rose-300 flex items-center space-x-1 mt-0.5"><AlertCircle className="w-3 h-3" /><span>{status === 'expired' ? 'Expired' : 'Canceled'} {end} · Free plan limits apply</span></div>
                 if (!plan?.priceMonthly) return null // a free plan has no end date
+                const upcoming = subscription?.upcoming || []
                 return (
-                  <div className="text-[11px] text-emerald-400 flex items-center space-x-1 mt-0.5">
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span>{subscription?.cancelAtPeriodEnd ? 'Ends on' : 'Paid until'} {end}</span>
+                  <div className="text-[11px] text-emerald-400 mt-0.5 space-y-0.5">
+                    <div className="flex items-center space-x-1">
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>{subscription?.cancelAtPeriodEnd && !upcoming.length ? 'Ends on' : 'Paid until'} {end}</span>
+                    </div>
+                    {upcoming.map((u, i) => <div key={i}>Then {u.name} from {new Date(u.startsAt).toLocaleDateString()}</div>)}
+                    {upcoming.length > 0 && <div>{subscription.cancelAtPeriodEnd ? 'Ends on' : 'All paid until'} {new Date(subscription.paidUntil).toLocaleDateString()}</div>}
                   </div>
                 )
               })()}
@@ -238,6 +243,8 @@ export default function BillingManager({ apiBaseUrl = '' }) {
           {Object.values(plans || {}).map((p) => {
             const isCurrent = p.id === plan?.id
             const canRenew = isCurrent && p.priceMonthly > 0 // plans are paid month by month
+            const cheaper = p.priceMonthly < (plan?.priceMonthly || 0)
+            const startsLater = cheaper && ['active', 'trialing'].includes(subscription?.status) // after the days already paid for
             return (
               <div
                 key={p.id}
@@ -295,7 +302,7 @@ export default function BillingManager({ apiBaseUrl = '' }) {
                   ) : isCurrent ? (
                     <span>Current Plan</span>
                   ) : (
-                    <><span>{p.priceMonthly < (plan?.priceMonthly || 0) ? 'Switch' : 'Upgrade'} to {p.name}</span><ArrowUpRight className="w-4 h-4" /></>
+                    <><span>{cheaper ? 'Switch' : 'Upgrade'} to {p.name}{startsLater && ` on ${new Date(subscription.paidUntil).toLocaleDateString()}`}</span><ArrowUpRight className="w-4 h-4" /></>
                   )}
                 </button>
               </div>

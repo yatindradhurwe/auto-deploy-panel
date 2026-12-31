@@ -12,6 +12,7 @@ import {
   createOrganization,
   updateOrganization,
   saveSubscription,
+  getSubscriptionByOrgId,
   getAllPlans,
   recordAuditLog,
   getIdempotencyStats,
@@ -21,7 +22,7 @@ import {
   deleteServer
 } from '../services/db.service.js'
 import { isLocalServer, forgetHost } from '../services/host.service.js'
-import { sweepSubscriptions, checkSubscriptionHealth, GRACE_DAYS } from '../services/subscription.service.js'
+import { sweepSubscriptions, checkSubscriptionHealth, paidUntil, GRACE_DAYS } from '../services/subscription.service.js'
 import { getPaymentConfig } from '../services/payments.service.js'
 import {
   PRIMARY_ADMIN_ID,
@@ -522,9 +523,8 @@ router.post('/subscriptions/health/fix', handle((req) => {
 
 function requireSubscription(orgId) {
   requireOrg(orgId)
-  const sub = (readDb().subscriptions || {})[orgId]
-  if (!sub) throw httpError(404, 'This organization has no subscription record. Assign a plan first.')
-  return sub
+  if (!(readDb().subscriptions || {})[orgId]) throw httpError(404, 'This organization has no subscription record. Assign a plan first.')
+  return getSubscriptionByOrgId(orgId)
 }
 
 /**
@@ -559,7 +559,7 @@ router.post('/subscriptions/:orgId/cancel', handle((req) => {
     ? { status: 'canceled', cancelAtPeriodEnd: true, endedAt: new Date().toISOString(), currentPeriodEnd: new Date().toISOString() }
     : { cancelAtPeriodEnd: true })
   audit(req, 'ADMIN_SUBSCRIPTION_CANCELED', 'subscription', sub.organizationId, { immediately, planId: sub.planId }, sub.organizationId)
-  return { success: true, subscription: saved, message: immediately ? 'Subscription canceled; Free plan limits apply now.' : `Subscription will end on ${String(sub.currentPeriodEnd).slice(0, 10)}.` }
+  return { success: true, subscription: saved, message: immediately ? 'Subscription canceled; Free plan limits apply now.' : `Subscription will end on ${new Date(paidUntil(sub)).toISOString().slice(0, 10)}.` }
 }))
 
 /** POST /api/admin/subscriptions/:orgId/reactivate — undoes a pending or completed cancellation. */

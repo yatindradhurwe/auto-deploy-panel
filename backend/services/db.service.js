@@ -684,9 +684,32 @@ export function deleteProject(projectId) {
 }
 
 // --- Subscriptions & Plans Helpers ---
+/**
+ * The subscription as it is at `now`: when its period is over and plans that are already paid for are
+ * waiting (nextPlans: [{ planId, days }]), the next one has started, right where the last one ended.
+ * Returns `sub` itself when nothing changes. A canceled or expired subscription starts nothing.
+ */
+export function startNextPlan(sub, now = Date.now()) {
+  let current = sub
+  while (current?.nextPlans?.length && !['canceled', 'expired'].includes(current.status)) {
+    const end = new Date(current.currentPeriodEnd || 0).getTime()
+    if (!end || now < end) break
+    const [next, ...nextPlans] = current.nextPlans
+    current = {
+      ...current,
+      planId: next.planId,
+      status: 'active',
+      currentPeriodStart: new Date(end).toISOString(),
+      currentPeriodEnd: new Date(end + next.days * 86400000).toISOString(),
+      nextPlans
+    }
+  }
+  return current
+}
+
 export function getSubscriptionByOrgId(orgId) {
   const db = readDb()
-  return (db.subscriptions && db.subscriptions[orgId]) || {
+  return startNextPlan(db.subscriptions && db.subscriptions[orgId]) || {
     id: `sub-${orgId}`,
     organizationId: orgId,
     planId: 'FREE',
@@ -701,13 +724,13 @@ export function saveSubscription(orgId, subscriptionData) {
   const db = readDb()
   if (!db.subscriptions) db.subscriptions = {}
   db.subscriptions[orgId] = {
-    ...(db.subscriptions[orgId] || {}),
+    ...(startNextPlan(db.subscriptions[orgId]) || {}),
     ...subscriptionData,
     organizationId: orgId,
     updatedAt: new Date().toISOString()
   }
-  if (db.organizations && db.organizations[orgId] && subscriptionData.planId) {
-    db.organizations[orgId].planId = subscriptionData.planId
+  if (db.organizations && db.organizations[orgId] && db.subscriptions[orgId].planId) {
+    db.organizations[orgId].planId = db.subscriptions[orgId].planId
   }
   writeDb(db)
   return db.subscriptions[orgId]

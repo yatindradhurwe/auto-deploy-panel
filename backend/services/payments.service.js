@@ -1,8 +1,9 @@
 import crypto from 'crypto'
 import { getIntegrations } from './integrations.service.js'
-import { readDb, writeDb, getAllPlans, saveSubscription, recordAuditLog, getUserById } from './db.service.js'
+import { readDb, writeDb, getAllPlans, getSubscriptionByOrgId, saveSubscription, recordAuditLog, getUserById } from './db.service.js'
 import { getPack, creditPack } from './ai-credits.service.js'
 import { notifyUser } from './notify.service.js'
+import { paidUntil } from './subscription.service.js'
 
 /**
  * Razorpay payments for plan upgrades and AI token packs.
@@ -79,11 +80,24 @@ function savePayment(record) {
   writeDb(db)
 }
 
+const planPrice = (planId) => Number(getAllPlans()[planId]?.priceMonthly) || 0
+
+/** Applies a purchase. Returns the start date when the plan has to wait for the current one to end. */
 function applyItem(record) {
   if (record.kind === 'plan') {
+    // A cheaper plan starts when what is already paid for runs out, so no paid days are lost
+    const running = record.amount > 0 && runningPaidPlan(record.organizationId)
+    if (running && running.planId !== record.itemId && planPrice(record.itemId) < planPrice(running.planId)) {
+      const startsAt = new Date(paidUntil(running)).toISOString()
+      saveSubscription(record.organizationId, {
+        nextPlans: [...(running.nextPlans || []), { planId: record.itemId, days: 30, orderId: record.orderId }],
+        cancelAtPeriodEnd: false
+      })
+      return startsAt
+    }
     // Renewing the same plan before it runs out adds a month to the current period instead of
     // restarting it, so the days already paid for aren't lost
-    const current = (readDb().subscriptions || {})[record.organizationId]
+    const current = getSubscriptionByOrgId(record.organizationId)
     const currentEnd = new Date(current?.currentPeriodEnd || 0).getTime()
     const renewing = current && current.planId === record.itemId && currentEnd > Date.now()
     saveSubscription(record.organizationId, {
@@ -107,7 +121,7 @@ function applyItem(record) {
  */
 function fulfill(orderId, { paymentId, source }) {
   const db = readDb()
-  const record = (db.payments || {})[orderId]
+  let record = (db.payments || {})[orderId]
   if (!record) throw httpError(404, 'Order not found.')
   if (record.status === 'paid') return { record, alreadyPaid: true }
   record.status = 'paid'
@@ -115,24 +129,29 @@ function fulfill(orderId, { paymentId, source }) {
   record.paidAt = new Date().toISOString()
   record.fulfilledBy = source
   writeDb(db)
-  applyItem(record)
+  const startsAt = applyItem(record)
+  if (startsAt) {
+    record = { ...record, startsAt }
+    savePayment(record)
+  }
   recordAuditLog({
     organizationId: record.organizationId,
     userId: record.userId,
-    action: record.kind === 'plan' ? 'SUBSCRIPTION_UPGRADED' : 'AI_TOKENS_PURCHASED',
+    action: record.kind === 'plan' ? (startsAt ? 'SUBSCRIPTION_PLAN_SCHEDULED' : 'SUBSCRIPTION_UPGRADED') : 'AI_TOKENS_PURCHASED',
     resourceType: record.kind === 'plan' ? 'subscription' : 'ai-tokens',
     resourceId: record.itemId,
-    details: { orderId, paymentId, amount: record.amount / 100, currency: record.currency, via: source }
+    details: { orderId, paymentId, amount: record.amount / 100, currency: record.currency, via: source, ...(startsAt ? { startsAt } : {}) }
   })
   const amount = new Intl.NumberFormat(record.currency === 'INR' ? 'en-IN' : 'en-US', { style: 'currency', currency: record.currency }).format(record.amount / 100)
   notifyUser(record.userId, 'paymentReceipt', {
     subject: 'Payment received',
-    text: `Thank you! We received ${amount} for ${record.description}.\nPayment ID: ${paymentId}\nOrder ID: ${orderId}`
+    text: `Thank you! We received ${amount} for ${record.description}.${startsAt ? ` It starts on ${startsAt.slice(0, 10)}, when your current plan ends.` : ''}\nPayment ID: ${paymentId}\nOrder ID: ${orderId}`
   })
   return { record, alreadyPaid: false }
 }
 
 function resultMessage(record) {
+  if (record.startsAt) return `Your ${record.itemName} plan is paid and starts on ${record.startsAt.slice(0, 10)}. Your current plan stays active until then.`
   return record.kind === 'plan'
     ? `Your subscription is now on the ${record.itemName} plan.`
     : `${Number(record.tokens).toLocaleString()} AI tokens added to your organization.`
@@ -210,9 +229,8 @@ export function initPaymentReconciler() {
 
 /** A paid plan with time left, or null. */
 function runningPaidPlan(organizationId) {
-  const db = readDb()
-  const sub = (db.subscriptions || {})[organizationId]
-  if (!sub || !['active', 'trialing'].includes(sub.status) || !((db.plans || {})[sub.planId]?.priceMonthly > 0)) return null
+  const sub = getSubscriptionByOrgId(organizationId)
+  if (!['active', 'trialing'].includes(sub.status) || !(planPrice(sub.planId) > 0)) return null
   return new Date(sub.currentPeriodEnd || 0).getTime() > Date.now() ? sub : null
 }
 
@@ -229,7 +247,7 @@ export async function createCheckout({ organizationId, user, kind, itemId }) {
     if (paid) {
       saveSubscription(organizationId, { cancelAtPeriodEnd: true })
       recordAuditLog({ organizationId, userId: user.id, action: 'SUBSCRIPTION_CANCELLED', resourceType: 'subscription', resourceId: organizationId, details: { movingTo: itemId } })
-      return { requiresPayment: false, message: `Your current plan stays active until ${paid.currentPeriodEnd.slice(0, 10)}. After that, Free plan limits apply.` }
+      return { requiresPayment: false, message: `What you have paid for stays active until ${new Date(paidUntil(paid)).toISOString().slice(0, 10)}. After that, Free plan limits apply.` }
     }
     const orderId = `free_${crypto.randomBytes(8).toString('hex')}`
     savePayment({ ...base, orderId, amount: 0, currency: getPaymentConfig().currency, status: 'created', gateway: 'none' })

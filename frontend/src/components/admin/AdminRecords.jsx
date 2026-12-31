@@ -515,7 +515,7 @@ export function AdminSubscriptions({ apiBaseUrl }) {
                           ) : s.organizationId !== 'org-default' && (
                             <Button size="sm" variant="danger" onClick={() => setConfirm({
                               title: `Cancel ${s.organizationName}'s subscription?`,
-                              message: `It stays on ${s.planName} until ${formatDate(s.currentPeriodEnd)}, then drops to Free plan limits. Nothing is deleted.`,
+                              message: `${s.nextPlans?.length ? `Everything already paid for stays active until ${formatDate(s.paidUntil)}` : `It stays on ${s.planName} until ${formatDate(s.currentPeriodEnd)}`}, then drops to Free plan limits. Nothing is deleted.`,
                               confirmLabel: 'Cancel at period end', onConfirm: act(`/subscriptions/${s.organizationId}/cancel`, { immediately: false })
                             })}><XCircle className="w-3.5 h-3.5" />Cancel</Button>
                           )}
