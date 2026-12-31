@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import TeamManager from './TeamManager'
 import SupportDesk from './SupportDesk'
 import ProfilePage from './ProfilePage'
@@ -13,8 +13,19 @@ import CloudServerFields, { cloudServerPayload, emptyCloudLogin } from './CloudS
 
 export default function ServerConnectLanding({ currentUser, apiBaseUrl = '', servers, loadingServers, onSelectServer, onConnectServer, connecting }) {
   const { logout } = useAuth()
-  const { canManageServers, ready } = useServers()
+  const { canManageServers, ready, liveAt, refreshLive } = useServers()
   const [activeTab, setActiveTab] = useState('servers') // 'servers' | 'billing' | 'team' | 'support' | 'profile'
+
+  // Keep the cards live while the page is open and visible
+  useEffect(() => {
+    if (activeTab !== 'servers') return undefined
+    const check = () => { if (!document.hidden) refreshLive() }
+    check()
+    const timer = setInterval(check, 15000)
+    document.addEventListener('visibilitychange', check)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', check) }
+  }, [activeTab, refreshLive])
+
   const [showConnectModal, setShowConnectModal] = useState(false)
 
   // Server Connect Form State
@@ -76,7 +87,7 @@ export default function ServerConnectLanding({ currentUser, apiBaseUrl = '', ser
           <>
             <PageHeader
               title="Servers"
-              description={servers.length ? `Choose a server to open its projects. ${onlineCount} of ${servers.length} online.` : 'Connect a server to deploy and manage projects on it.'}
+              description={servers.length ? `Choose a server to open its projects. ${liveAt ? `${onlineCount} of ${servers.length} online · checked ${new Date(liveAt).toLocaleTimeString()}` : 'Checking what is running…'}` : 'Connect a server to deploy and manage projects on it.'}
               actions={canManageServers && (
                 <button type="button" onClick={() => setShowConnectModal(true)} className="btn btn-primary w-full sm:w-auto"><Plus className="w-4 h-4" />Connect server</button>
               )}
@@ -289,7 +300,10 @@ function Meter({ label, value }) {
   )
 }
 
+const MAX_APPS = 12
+
 function ServerCard({ srv, onOpen }) {
+  const live = (srv.apps || []).filter((app) => app.status === 'active')
   const [label, text, dot] = srv.status === 'offline' ? ['Unreachable', 'text-rose-300', 'bg-rose-400']
     : srv.status === 'online' ? ['Online', 'text-emerald-300', 'bg-emerald-400']
       : ['Checking', 'text-slate-400', 'bg-slate-500']
@@ -304,8 +318,16 @@ function ServerCard({ srv, onOpen }) {
         <span title={srv.error || ''} className={`inline-flex items-center gap-1.5 text-xs font-medium shrink-0 ${text}`}><span className={`w-2 h-2 rounded-full ${dot}`} />{label}</span>
       </span>
       <span className="w-full grid grid-cols-2 gap-4"><Meter label="CPU" value={srv.cpu} /><Meter label="Memory" value={srv.ram} /></span>
-      <span className="w-full flex items-center justify-between text-[13px]">
-        <span className="text-slate-400">{srv.activeApps !== undefined ? `${srv.activeApps} app${srv.activeApps === 1 ? '' : 's'} running` : ' '}</span>
+      {live.length > 0 && (
+        <span className="w-full flex flex-wrap gap-1.5">
+          {live.slice(0, MAX_APPS).map((app) => (
+            <span key={`${app.name}|${app.domain}`} title={app.domain || app.name} className="inline-flex items-center gap-1.5 max-w-full rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-200"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" /><span className="truncate">{app.name}</span></span>
+          ))}
+          {live.length > MAX_APPS && <span title={live.slice(MAX_APPS).map((app) => app.name).join(', ')} className="px-1 py-1 text-xs text-slate-400">+{live.length - MAX_APPS} more</span>}
+        </span>
+      )}
+      <span className="mt-auto w-full flex items-center justify-between text-[13px]">
+        <span className="text-slate-400">{Number.isFinite(srv.activeApps) ? `${srv.activeApps} of ${srv.totalApps} app${srv.totalApps === 1 ? '' : 's'} live` : ' '}</span>
         <span className="inline-flex items-center gap-1.5 font-semibold text-cyan-400">Open projects<ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" /></span>
       </span>
     </button>

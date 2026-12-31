@@ -537,7 +537,7 @@ export default function ServerManager({ onSelectServer }) {
             <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
               <div className="flex items-center gap-1.5 text-emerald-400 font-semibold">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>{srv.status || 'online'}</span>
+                <span>{srv.status || 'checking'}</span>
               </div>
 
               <div className="flex items-center gap-2">

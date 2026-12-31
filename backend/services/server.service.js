@@ -56,7 +56,9 @@ export function parsePm2List(output) {
       return {
         pm_id: proc.pm_id,
         name: proc.name,
-        status: env.status || 'unknown',
+        pid: proc.pid || null,
+        // PM2 can keep "online" for an entry that has no process any more
+        status: env.status === 'online' && !proc.pid ? 'stopped' : env.status || 'unknown',
         cpu: monit.cpu !== undefined ? `${monit.cpu}%` : '0%',
         memory: monit.memory ? `${Math.round(monit.memory / 1048576)} MB` : '0 MB',
         restarts: env.restart_time || 0,

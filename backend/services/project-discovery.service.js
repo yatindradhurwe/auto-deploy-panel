@@ -4,7 +4,8 @@ import { parsePm2List } from './server.service.js'
 /**
  * Finds the projects that live on a server — /var/www/*, /home/*\/htdocs/*, PM2 apps and the
  * nginx sites that point at them — with one script, so discovery costs a single round trip
- * on a remote server.
+ * on a remote server. The same script checks what is really up: which processes exist, the ports
+ * they listen on and how each nginx site answers.
  */
 
 const DISCOVERY_SCRIPT = `
@@ -29,6 +30,20 @@ for d in /var/www/*/ /home/*/htdocs/*/ $CWDS; do
   [ -f "$d/package.json" ] && echo "pkg=1"
   [ -f "$d/composer.json" ] || [ -f "$d/index.php" ] && echo "php=1"
 done
+echo "##PROC"; ps -eo pid=,ppid= 2>/dev/null
+echo "##LISTEN"; ss -ltnpH 2>/dev/null
+echo "##WEB"
+if command -v curl >/dev/null 2>&1; then
+  for f in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
+    [ -f "$f" ] || continue
+    s=http; p=80
+    grep -qE '^[[:space:]]*listen[[:space:]].*443' "$f" && { s=https; p=443; }
+    for n in $(grep -hE '^[[:space:]]*server_name[[:space:]]' "$f" | tr -d ';' | sed 's/server_name//' | tr -s '[:space:]' '\n' | grep -E '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$' | grep -v '^www\.' | sort -u); do
+      ( c=$(curl -gks -A AutoDeploy-Status -o /dev/null -m 5 -w '%{http_code}' --resolve "$n:$p:127.0.0.1" "$s://$n/" 2>/dev/null); echo "$n $c" ) &
+    done
+  done
+  wait
+fi
 `
 
 const redactUrl = (u) => String(u || '').replace(/(https?:\/\/)[^@/\s]+@/, '$1')
@@ -84,7 +99,33 @@ function parseOutput(stdout) {
     else if (k === 'real') meta.get(dir).real = v
     else if (k === 'updated' && /^\d+$/.test(v)) meta.get(dir).updatedAt = Number(v) * 1000
   }
-  return { pm2, byPath, byPort, meta }
+
+  const parents = new Map((sections.PROC || []).map(l => l.trim().split(/\s+/).map(Number)).filter(([pid]) => pid))
+  const listening = [] // { port, pid }
+  for (const line of sections.LISTEN || []) {
+    const port = line.trim().split(/\s+/)[3]?.match(/:(\d+)$/)?.[1]
+    if (port) for (const [, pid] of line.matchAll(/pid=(\d+)/g)) listening.push({ port, pid: Number(pid) })
+  }
+  /** Ports a process or anything it started listens on (npm/tsx start the real server as a child). */
+  const portsOf = (rootPid) => [...new Set(listening.filter(({ pid }) => {
+    for (let p = pid, i = 0; p > 1 && i < 20; p = parents.get(p), i++) if (p === rootPid) return true
+    return false
+  }).map(l => l.port))]
+
+  const web = new Map((sections.WEB || []).map(l => l.trim().split(' ')).filter(l => l.length === 2).map(([d, code]) => [d.toLowerCase(), Number(code)]))
+  return { pm2, byPath, byPort, meta, portsOf, web }
+}
+
+/**
+ * 'active' (up right now), 'stopped' (its process is down) or 'idle' (nothing runs or serves it).
+ * `code` is the HTTP status of the project's site, undefined when it could not be checked.
+ */
+export function projectStatus({ hasProcess, running, served, code }) {
+  // nginx answers 502/504 when the app behind it doesn't, whatever PM2 says
+  if (hasProcess) return running && code !== 502 && code !== 504 ? 'active' : 'stopped'
+  // Static and PHP sites have no process of their own: they are up when the site answers
+  const up = code === undefined ? served : (code >= 200 && code < 400) || code === 401
+  return up ? 'active' : 'idle'
 }
 
 /**
@@ -94,7 +135,7 @@ function parseOutput(stdout) {
  */
 export async function discoverProjects(host, registered = [], { panelRoot = null } = {}) {
   const { stdout } = await host.exec(DISCOVERY_SCRIPT, { timeout: 30000 })
-  const { pm2, byPath, byPort, meta } = parseOutput(stdout)
+  const { pm2, byPath, byPort, meta, portsOf, web } = parseOutput(stdout)
 
   // A symlinked folder (e.g. /home/<ssh-user>/htdocs/site -> another user's site) is the same
   // project as its target: list it once, under the real path
@@ -136,9 +177,14 @@ export async function discoverProjects(host, registered = [], { panelRoot = null
     const folder = path.basename(dir)
     let domain = reg?.domain || dirs.map(d => byPath.get(d.toLowerCase())).find(Boolean) || null
     if (!domain) for (const [p, dom] of byPath) if (dirs.some(d => p.startsWith(d.toLowerCase() + '/'))) { domain = dom; break }
-    const port = m.port || procs.find(p => p.port)?.port || reg?.port || null
+    // The port the app really listens on (the one nginx proxies to first); .env and records can be out of date
+    const open = procs.filter(p => p.status === 'online' && p.pid).flatMap(p => portsOf(p.pid))
+    const known = [m.port, reg?.port, ...procs.map(p => p.port)].filter(Boolean).map(String)
+    const port = open.find(p => byPort.has(p) && (!domain || byPort.get(p) === domain)) || known.find(p => open.includes(p)) || open[0]
+      || (procs.length ? known[0] : null) || null
     if (!domain && port && byPort.has(String(port))) domain = byPort.get(String(port))
     const running = procs.some(p => p.status === 'online')
+    const status = projectStatus({ hasProcess: procs.length > 0, running, served: dirs.some(d => byPath.has(d.toLowerCase())), code: domain ? web.get(domain.replace(/^www\./, '').toLowerCase()) : undefined })
     const isPanel = panelRoot && dir === panelRoot
 
     projects.push({
@@ -153,8 +199,8 @@ export async function discoverProjects(host, registered = [], { panelRoot = null
       port: port ? String(port) : null,
       framework: reg?.framework || null,
       pm2Processes: procs.map(p => ({ name: p.name, status: p.status, memory: p.memory, cpu: p.cpu, restarts: p.restarts })),
-      type: procs.length ? 'Active PM2 Service' : m.php ? 'PHP Website' : m.node ? 'Node.js App' : 'Web Application',
-      status: running ? 'active' : procs.length ? 'stopped' : 'idle',
+      type: procs.length ? 'Active PM2 Service' : m.php ? 'PHP Website' : status === 'active' ? 'Static Website' : m.node ? 'Node.js App' : 'Web Application',
+      status,
       registered: !!reg,
       // Last commit (or folder change) time, ms
       updatedAt: m.updatedAt || null

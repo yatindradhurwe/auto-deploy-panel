@@ -125,7 +125,7 @@ export default function ServerSelectorDropdown({ activeServerId: activeOverride,
                       <span className={`w-1.5 h-1.5 rounded-full ${srv.status === 'offline' ? 'bg-rose-400' : srv.status === 'online' ? 'bg-emerald-400' : 'bg-slate-500'}`} />
                       {srv.ipAddress || srv.ftpHost || srv.hostname || '0.0.0.0'}
                       {srv.status === 'offline' && <span className="text-rose-400">unreachable</span>}
-                      {srv.status === 'online' && srv.activeApps !== undefined && <span className="text-slate-500">· {srv.activeApps} apps</span>}
+                      {srv.status === 'online' && Number.isFinite(srv.activeApps) && <span className="text-slate-500">· {srv.activeApps} live</span>}
                     </div>
                   </div>
                 </div>

@@ -11,7 +11,7 @@ import { assertEntitlement } from '../services/subscription.service.js'
 import { issueTerminalTicket } from '../services/terminal.service.js'
 import { updateProject, deleteProject } from '../services/project-ops.service.js'
 import { validateResourceOwnership } from '../middleware/tenant.middleware.js'
-import { filterProjectsForUser, sharesForUser, projectLevel, hasLevel, isSuperSession, visibleServers, serverShareRole, administersServer, giveToCreator, hasAllServers } from '../services/project-access.service.js'
+import { filterProjectsForUser, sharesForUser, projectLevel, hasLevel, isSuperSession, isPlatformHost, visibleServers, serverShareRole, administersServer, giveToCreator, hasAllServers } from '../services/project-access.service.js'
 import { loadSettings, saveSection, checkPwa } from '../services/project-settings.service.js'
 import { fetchPreview, frameBlockReason, injectBaseHref, escapeHtml } from '../services/preview-proxy.service.js'
 import {
@@ -185,26 +185,49 @@ function visibleProcesses(req, processes) {
 }
 
 /**
- * Live metrics for one server, never throwing: unreachable servers are reported as offline.
+ * Live metrics and apps of one server, never throwing: unreachable servers are reported as offline.
+ * `projects` is every app on the server; pass the result through withVisibleApps before sending it.
  */
 const metricsCache = new Map() // server id -> { at, data }
-async function serverStatus(server, { fresh = false } = {}) {
+const metricsPending = new Map() // server id -> check in progress, shared by everyone asking
+function serverStatus(server, { fresh = false } = {}) {
   const key = server?.id || 'local'
   const cached = metricsCache.get(key)
-  if (!fresh && cached && Date.now() - cached.at < 20000) return cached.data
+  if (!fresh && cached && Date.now() - cached.at < 10000) return cached.data
+  if (!metricsPending.has(key)) metricsPending.set(key, checkServer(server, key, cached).finally(() => metricsPending.delete(key)))
+  return metricsPending.get(key)
+}
+
+async function checkServer(server, key, cached) {
   let data
   try {
     const host = getHost(server)
-    const [metrics, procs] = await Promise.race([
-      Promise.all([getRealHostMetrics(host), getRealPm2Processes(host)]),
+    const [metrics, projects] = await Promise.race([
+      Promise.all([
+        getRealHostMetrics(host),
+        discoverProjects(host, registeredProjectsFor(server, null, true), { panelRoot: host.isLocal ? PANEL_ROOT : null }).then(uniqueProjects)
+      ]),
       new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out after 12s')), 12000))
     ])
-    data = { status: 'online', cpu: metrics.cpu, ram: metrics.memory, disk: metrics.disk, os: metrics.osType, nodeVersion: metrics.nodeVersion, uptimeSeconds: metrics.uptimeSeconds, cpuCores: metrics.cpuCores, totalRamMb: metrics.totalRamMb, activeApps: procs.filter(p => p.status === 'online').length, totalApps: procs.length, lastSeen: new Date().toISOString(), error: null }
+    data = { status: 'online', cpu: metrics.cpu, ram: metrics.memory, disk: metrics.disk, os: metrics.osType, nodeVersion: metrics.nodeVersion, uptimeSeconds: metrics.uptimeSeconds, cpuCores: metrics.cpuCores, totalRamMb: metrics.totalRamMb, projects, lastSeen: new Date().toISOString(), error: null }
   } catch (err) {
-    data = { status: 'offline', error: err.message, lastSeen: cached?.data?.lastSeen || null }
+    data = { status: 'offline', cpu: null, ram: null, disk: null, projects: null, error: err.message, lastSeen: cached?.data?.lastSeen || null }
   }
   metricsCache.set(key, { at: Date.now(), data })
   return data
+}
+
+/** Server status with the apps this caller may see. The panel's own host gives other users only the numbers. */
+export function withVisibleApps(req, server, { projects, ...status }) {
+  if (!projects) return { ...status, activeApps: null, totalApps: null, apps: [] }
+  const numbersOnly = !isSuperSession(req) && isPlatformHost(server)
+  const visible = numbersOnly ? projects : filterProjectsForUser({ ...req, user: req.user, tenant: { ...req.tenant, server } }, projects)
+  return {
+    ...status,
+    activeApps: visible.filter(p => p.status === 'active').length,
+    totalApps: visible.length,
+    apps: numbersOnly ? [] : visible.map(({ name, domain, status: state }) => ({ name, domain, status: state }))
+  }
 }
 
 function orgServers(req) {
@@ -219,7 +242,7 @@ function orgServers(req) {
  */
 router.all('/servers', withHost(async (req, res) => {
   const servers = orgServers(req)
-  const list = await Promise.all(servers.map(async s => ({ ...publicServer(s), ...(await serverStatus(s)) })))
+  const list = await Promise.all(servers.map(async s => ({ ...publicServer(s), ...withVisibleApps(req, s, await serverStatus(s)) })))
   res.json({ success: true, servers: list, activeServerId: req.tenant?.serverId || null })
 }))
 
@@ -228,7 +251,7 @@ router.all('/servers', withHost(async (req, res) => {
  */
 router.post('/servers/scan', withHost(async (req, res, host) => {
   const server = req.tenant?.server || null
-  const status = await serverStatus(server, { fresh: true })
+  const status = withVisibleApps(req, server, await serverStatus(server, { fresh: true }))
   if (status.status !== 'online') return res.status(502).json({ success: false, error: status.error })
   const processes = await getRealPm2Processes(host)
   res.json({
@@ -477,16 +500,10 @@ function getCandidateScore(proj) {
   return score
 }
 
-/**
- * GET & POST /api/studio/projects
- * Projects on the selected server (discovered live + recorded deployments), one per domain/folder
- */
-router.all('/projects', withHost(async (req, res, host) => {
-  const discovered = await discoverServerProjects(req, host)
-  const server = req.tenant?.server || null
+/** One entry per domain (the best matching folder) and per folder. */
+function uniqueProjects(discovered) {
   const domainMap = new Map()
   const pathMap = new Map()
-
   for (const p of discovered) {
     const dom = p.domain ? p.domain.trim().toLowerCase().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '') : null
     if (!dom) {
@@ -496,14 +513,17 @@ router.all('/projects', withHost(async (req, res, host) => {
     const existing = domainMap.get(dom)
     if (!existing || getCandidateScore(p) > getCandidateScore(existing)) domainMap.set(dom, p)
   }
+  return [...new Map([...domainMap.values(), ...pathMap.values()].map(p => [p.path, p])).values()]
+}
 
-  const seen = new Set()
-  const projects = []
-  for (const p of [...domainMap.values(), ...pathMap.values()]) {
-    if (seen.has(p.path)) continue
-    seen.add(p.path)
-    projects.push({ ...p, organizationId: req.tenant?.organizationId || 'org-default', serverId: server?.id || 'srv-default', serverName: server?.name || host.label })
-  }
+/**
+ * GET & POST /api/studio/projects
+ * Projects on the selected server (discovered live + recorded deployments), one per domain/folder
+ */
+router.all('/projects', withHost(async (req, res, host) => {
+  const server = req.tenant?.server || null
+  const projects = uniqueProjects(await discoverServerProjects(req, host))
+    .map(p => ({ ...p, organizationId: req.tenant?.organizationId || 'org-default', serverId: server?.id || 'srv-default', serverName: server?.name || host.label }))
   const enriched = await enrichProjectsWithDatabaseInfo(host, projects)
   res.json({ success: true, projects: visibleProjects(req, enriched), server: server ? publicServer(server) : null })
 }))
